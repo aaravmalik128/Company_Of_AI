@@ -15,6 +15,7 @@ export function AgentFaces({
         <button
           key={agent.id}
           type="button"
+          tabIndex={-1}
           title={`${agent.name}, ${agent.job}`}
           aria-label={`${agent.name}, ${agent.job}`}
           onClick={() => onAgent(agent)}
