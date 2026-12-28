@@ -22,7 +22,9 @@ import {
 import { AgentFaces, TeamList } from "./AgentFaces";
 import type { AgentLook } from "./agents";
 import { BackgroundList } from "./BackgroundList";
+import type { BackgroundId } from "./backgrounds";
 import type { ZoomTo } from "./Camera";
+import { useUpload } from "./upload";
 
 /** The floating bar under the office. Closed it is only full view, zoom and background; the arrow slides
  *  out the rest: the team, the room we are in, from which side, moving and decor. */
@@ -54,15 +56,16 @@ export default function ViewControls({
   /** on: dragging moves the room */
   hand: boolean;
   onHand: (hand: boolean) => void;
-  /** position in BACKGROUNDS */
-  background: number;
-  onBackground: (background: number) => void;
+  background: BackgroundId;
+  onBackground: (background: BackgroundId) => void;
   /** the dialog for changing plants, paintings and furniture is open */
   decor: boolean;
   onDecor: () => void;
 }) {
   const [wide, setWide] = useState(false);
   const [popup, setPopup] = useState<"team" | "backgrounds" | null>(null);
+  // outside the popup: the popup closes while the file picker is open
+  const picker = useRef<HTMLInputElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const tabStop = useRef<HTMLButtonElement | null>(null);
   const popupTrigger = useRef<HTMLButtonElement | null>(null);
@@ -158,9 +161,23 @@ export default function ViewControls({
             <BackgroundList
               background={background}
               onBackground={onBackground}
+              onUpload={() => picker.current?.click()}
             />
           </Popup>
         )}
+
+        <input
+          ref={picker}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          hidden
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = ""; // the same file can be chosen again
+            if (file && (await useUpload.getState().add(file)))
+              onBackground("custom");
+          }}
+        />
 
         <div
           ref={toolbar}
