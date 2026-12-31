@@ -45,7 +45,7 @@ updates:
           - "minor"
           - "patch"
 
-  - package-ecosystem: "pip"
+  - package-ecosystem: "uv"
     directory: "/agent/voice"
     schedule:
       interval: "weekly"
@@ -60,7 +60,7 @@ updates:
           - "minor"
           - "patch"
 
-  - package-ecosystem: "pip"
+  - package-ecosystem: "uv"
     directory: "/infra/workers"
     schedule:
       interval: "weekly"
@@ -76,7 +76,7 @@ updates:
           - "patch"
 
   - package-ecosystem: "github-actions"
-    directory: "/.github/workflows"
+    directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
