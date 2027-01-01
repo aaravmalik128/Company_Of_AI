@@ -28,10 +28,10 @@ def why_not(fact: str, quote: str, title: str, page: str) -> str:
 
 
 def plain(text: str) -> str:
-    """The words a reader sees: without Markdown, and with one kind of quote mark, dash and space."""
+    """The words a reader sees: without Markdown, also when a quote has only half of a link, and with one kind of quote mark, dash and space."""
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)  # [words](address) -> words
     text = re.sub(r"<[a-zA-Z/][^>]*>|\|", " ", text)
-    text = re.sub(r"[*_`#\\~]", "", unicodedata.normalize("NFKC", text).translate(SAME))
+    text = re.sub(r"[*_`#\\~\[\]]", "", unicodedata.normalize("NFKC", text).translate(SAME))
     return " ".join(text.split()).casefold()
 
 
