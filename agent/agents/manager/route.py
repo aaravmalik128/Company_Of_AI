@@ -20,7 +20,7 @@ LIKELY = 0.7
 MAYBE = 0.2
 
 WAYS = {
-    "answer": "It can be answered right now without opening any app: small talk, a question about the company or its agents, or how far the work on the whiteboard is.",
+    "answer": "It can be answered right now without opening any app: small talk, a question about the company or its agents, how far the work on the whiteboard is, which tasks need the founder, or how many tasks were done today, last week or last month.",
     "quick": "It needs one or a few look-ups in an app, or exactly one small action, such as writing one draft, adding one row or labelling one email. Also: comparing what the whiteboard says with what is in an app.",
     "card": "It needs several actions, or research, or finding something first and then changing or writing several other things, or keeping two apps in sync, or work on many people, emails or rows.",
     "unclear": "Nobody could start, because it does not say what should be done.",
@@ -69,7 +69,7 @@ async def route(brain: Brain, at: Caller, run: Run, linked: Awaitable[Mapping[st
     """One big question, and a few small ones about facts. Where the big one is unsure, the facts decide.
     linked: the apps, still being looked up. It is asked about every app we have tools for, so nobody has to wait for that."""
     questions = [*QUESTIONS, *map(needs, GOOD_FOR)]
-    alone = {"founder says": run.task, "earlier in this chat": [], "whiteboard": run.board}
+    alone = {"founder says": run.task, "earlier in this chat": [], "whiteboard": run.board, "tasks done": [*run.counts, *run.done]}
     if run.chat:
         # Earlier talk pulls the decision towards itself. So it is asked twice at the same time, and the chat only
         # counts for words like "send it to him"
