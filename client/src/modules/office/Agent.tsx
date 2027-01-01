@@ -81,6 +81,7 @@ export function Agent({
   const eyes = useRef<(Mesh | null)[]>([]);
   const feet = useRef<(Mesh | null)[]>([]);
   const shadow = useRef<Mesh>(null);
+  const file = useRef<Mesh>(null); // what it carries to the Vault
   const arms = useMemo(() => [armGeometry(), armGeometry()], []);
 
   const turns = useRef(0); // which gesture comes next
@@ -239,9 +240,11 @@ export function Agent({
     const base = held.current ?? atRest(look);
 
     let writing: Pose["writing"];
+    let carrying: Pose["carrying"];
     if (pose) {
       const p = pose();
       writing = p?.writing;
+      carrying = p?.carrying;
       root.current.visible = p !== null;
       if (!p) return;
       root.current.position.set(p.x, p.y, p.z);
@@ -280,12 +283,20 @@ export function Agent({
       moment = { right: atBoard(look, writing.stroke) };
     }
 
-    if (g || writing || !settled.current) {
+    if (carrying) {
+      k = 1;
+      const held = holding(look, carrying.reach);
+      moment = { left: held, right: held };
+      file.current?.position.set(0, held.hand[1] + 0.1, held.hand[2] + 0.06);
+    }
+    if (file.current) file.current.visible = carrying?.file ?? false;
+
+    if (g || writing || carrying || !settled.current) {
       const { shoulder, arm } = look;
       bendArm(arms[0], 1, shoulder, mixPose(base.left, moment.left, k), arm);
       bendArm(arms[1], -1, shoulder, mixPose(base.right, moment.right, k), arm);
       feathers.follow(arms);
-      settled.current = !gesture.current && !writing;
+      settled.current = !gesture.current && !writing && !carrying;
 
       const stretch = (moment.stretch ?? 0) * k;
       body.current.position.y = (moment.jump ?? 0) * Math.max(0, k);
@@ -373,6 +384,14 @@ export function Agent({
           />
         ))}
         <primitive object={feathers.mesh} />
+        <mesh ref={file} visible={false} rotation={[-0.25, 0, 0]}>
+          <boxGeometry args={[0.3, 0.38, 0.025]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.9} />
+          <mesh position={[0, 0.02, 0.014]}>
+            <planeGeometry args={[0.2, 0.22]} />
+            <meshStandardMaterial map={writtenLines()} roughness={0.9} />
+          </mesh>
+        </mesh>
         {look.id === "rox" && (
           <mesh
             ref={thumb}
@@ -414,6 +433,31 @@ const atBoard = ({ shoulder: [x, y] }: AgentLook, stroke: number): ArmPose => ({
     0.52,
   ],
 });
+
+/** Both hands in front, on the sides of a file. `reach`: how far they hold it out. */
+const holding = ({ shoulder: [x, y] }: AgentLook, reach: number): ArmPose => ({
+  elbow: [x + 0.06, y - 0.06 + reach * 0.08, 0.24],
+  hand: [0.16, y + reach * 0.14, 0.42 + reach * 0.16],
+});
+
+let linesTexture: CanvasTexture | null = null;
+/** Lines of writing on the file, painted once. */
+function writtenLines() {
+  if (linesTexture) return linesTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const c = canvas.getContext("2d");
+  if (c) {
+    c.fillStyle = "#ffffff";
+    c.fillRect(0, 0, 64, 64);
+    c.fillStyle = "#4a5bd4";
+    c.fillRect(4, 4, 34, 8);
+    c.fillStyle = "#9aa3b5";
+    for (let y = 20; y < 62; y += 9) c.fillRect(4, y, y === 56 ? 30 : 56, 4);
+  }
+  linesTexture = new CanvasTexture(canvas);
+  return linesTexture;
+}
 
 let shadowTexture: CanvasTexture | null = null;
 /** A soft dark spot, painted once and shared by everyone. */

@@ -6,6 +6,8 @@ export type AgentId = "rox" | "riya" | "sara" | "karan";
 
 /** The first agent and the front door: can't be laid off (the database refuses it too). */
 export const MANAGER: AgentId = "rox";
+/** Carries the files of its work to the Vault. */
+export const RESEARCHER: AgentId = "karan";
 
 /** One moment of a gesture. Everything left out stays as it is at rest. */
 export type Moment = {

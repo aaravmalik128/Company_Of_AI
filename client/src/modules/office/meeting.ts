@@ -95,6 +95,8 @@ export type Pose = {
   feet: { ahead: number; up: number }[];
   /** the right hand at the whiteboard: how far it is up there, 0 to 1, and where in its stroke */
   writing?: { reach: number; stroke: number } | 0;
+  /** a file in both hands: how far they reach out with it, 0 to 1. Without `file` the hands are empty */
+  carrying?: { reach: number; file: boolean };
 };
 
 const [spot, ahead] = [new Vector3(), new Vector3()];

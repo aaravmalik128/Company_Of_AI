@@ -18,7 +18,7 @@ import { useOfficeDialog } from "@/modules/vault/store";
 import { startCall } from "@/modules/voice/call";
 import { useVoice } from "@/modules/voice/store";
 import { Agent } from "./Agent";
-import { type AgentId, type AgentLook, MANAGER } from "./agents";
+import { type AgentId, type AgentLook, MANAGER, RESEARCHER } from "./agents";
 import { type BackgroundId, backgroundImage } from "./backgrounds";
 import { Camera, type ZoomTo } from "./Camera";
 import { DecorDialog } from "./DecorDialog";
@@ -28,6 +28,7 @@ import { Manager } from "./Manager";
 import { MeetingModel } from "./MeetingModel";
 import { OfficeDecor } from "./OfficeDecor";
 import { OfficeModel } from "./OfficeModel";
+import { Researcher } from "./Researcher";
 import { Room } from "./Room";
 import RoomCards from "./RoomCards";
 import { useUpload } from "./upload";
@@ -285,7 +286,12 @@ export default function OfficeCanvas({
                 <OfficeDecor picked={decor} onPick={pick} />
                 {/* not before we know who was laid off */}
                 {(state === "loading" ? [] : inOffice).map((look) => {
-                  const Body = look.id === MANAGER ? Manager : Agent;
+                  const Body =
+                    look.id === MANAGER
+                      ? Manager
+                      : look.id === RESEARCHER
+                        ? Researcher
+                        : Agent;
                   return (
                     <Body
                       key={look.id}
