@@ -20,7 +20,8 @@ in the room:  your voice -> ears.py (are you done?) + stt.py -> conversation.py 
   ask for real work, your exact words become a run of the real agent, the same as a written message.
 - **Every answer is paid from the budget.** Before each one, `bill.py` asks the policy server: paused, laid off, or out of money? Then
   the agent says so. An answer that you cut off stays counted with the most it could cost.
-- **What it knows about work** comes from the database only (`desk.py`): the step a run is on, its result, and what waits for you.
+- **What it knows about work** comes from the database only (`desk.py`): the step a run is on, its result, and what waits for you. That includes a
+  research in the background: while the call is open, you hear how far it is and then the answer. Hang up, and it goes on silently.
 - **Accept is a click.** A spoken yes accepts nothing.
 - **Everything is saved** in the chat of the side panel, as it was heard. Cut an agent off, and only what you heard is saved.
 - **With its trace.** Under an answer you see the check for work, what the talking model decided, the whiteboard it read, the time

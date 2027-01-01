@@ -52,18 +52,20 @@ HEARD_BEFORE = """
 SELECT m.from_user_id IS NOT NULL AS person, left(m.text, %s) AS text FROM messages m
   JOIN sessions s ON s.tenant_id = m.tenant_id AND s.id = m.session_id
  WHERE s.agent_id = %s AND s.user_id = %s AND s.closed_at IS NULL ORDER BY m.created_at DESC, m.id DESC LIMIT %s"""
-# The work of this chat: what goes on now, and what was asked since the call began
+# The work of this chat: what goes on now, and what ended since the call began. A message that only started a research is over
+# in seconds, while the research goes on in the background. So the research stands in its place
 WORK = """
-SELECT r.id, r.task, r.status, r.result, r.created_at, r.ended_at,
+SELECT r.id, CASE r.kind WHEN 'chat' THEN r.task ELSE r.title END AS task, r.status, r.result, r.created_at, r.ended_at,
        coalesce((SELECT jsonb_agg(jsonb_build_object('title', s.title, 'kind', s.kind, 'status', s.status, 'why', left(s.output, 300),
                                  'began', extract(epoch FROM s.started_at)) ORDER BY s.turn, s.place)
-                   FROM run_steps s WHERE s.run_id = r.id), '[]') AS steps,
+                   FROM run_steps s WHERE s.run_id = r.id AND coalesce(s.tool, '') NOT LIKE 'save\\_%%'), '[]') AS steps,
        coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'title', s.title, 'about', p.about, 'args', left(p.args::text, 600)))
                    FROM approvals p JOIN run_steps s ON s.run_id = p.run_id AND s.turn = p.turn AND s.place = p.place
                   WHERE p.run_id = r.id AND p.status = 'waiting'), '[]') AS asks
   FROM runs r JOIN sessions c ON c.tenant_id = r.tenant_id AND c.id = r.session_id
- WHERE r.agent_id = %s AND c.user_id = %s AND r.kind = 'chat' AND r.idempotency_key NOT LIKE 'talk:%%'
-   AND (r.ended_at IS NULL OR r.created_at >= %s)
+ WHERE r.agent_id = %s AND c.user_id = %s AND r.idempotency_key NOT LIKE 'talk:%%'
+   AND NOT EXISTS (SELECT FROM runs b WHERE b.tenant_id = r.tenant_id AND b.idempotency_key = 'research:' || r.id)
+   AND (r.ended_at IS NULL OR r.ended_at >= %s)
  ORDER BY r.created_at LIMIT 30"""
 # The whiteboard of the whole company. A done card has left it, and is kept
 CARD = """

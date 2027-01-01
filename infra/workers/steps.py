@@ -11,7 +11,16 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID, uuid5
 
-from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, NoInternet, Place, ToolFailed, ToolResult, Waits
+from agent_runtime.shared.run import (
+    Agent,
+    Decision,
+    MayNotGoOn,
+    NoInternet,
+    Place,
+    ToolFailed,
+    ToolResult,
+    Waits,
+)
 from psycopg.types.json import Jsonb
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -158,6 +167,13 @@ class Steps:
                     )
                     await show_waiting(db, step.ref)
                 return max(wait.seconds, 0) + 1  # just after it expired
+            except NoInternet as why:
+                if run.kind != "background" or activity.info().attempt < TRIES_OFFLINE:
+                    raise
+                async with as_tenant(self.pool, step.ref.tenant) as db:
+                    line = "No internet. I go on by myself when it is back"
+                    await db.execute("UPDATE run_steps SET output = %s WHERE run_id = %s AND turn = %s AND place = %s AND ended_at IS NULL", (line, *key))
+                raise ApplicationError(str(why), type=OFFLINE, non_retryable=True) from why
             except ToolFailed as error:
                 status, result = "failed", ToolResult(str(error))
             except Exception:
@@ -166,11 +182,18 @@ class Steps:
                 log.exception("tool %s failed for good", row["tool"])
                 status, result = "failed", ToolResult("This tool is not working right now.")
             async with as_tenant(self.pool, step.ref.tenant) as db:
-                await db.execute(
-                    """UPDATE run_steps SET status = %s, output = %s, links = %s, ended_at = clock_timestamp()
+                spent = (result.tokens_in, result.tokens_out, result.tokens_thinking)
+                saved = await db.execute(
+                    """UPDATE run_steps SET status = %s, output = %s, links = %s, ended_at = clock_timestamp(),
+                              tokens_in = %s, tokens_out = %s, tokens_thinking = %s
                         WHERE run_id = %s AND turn = %s AND place = %s AND ended_at IS NULL""",
-                    (status, result.output, Jsonb(result.links), *key),
+                    (status, result.output.replace("\0", ""), Jsonb(result.links), *spent, *key),
                 )
+                if saved.rowcount and result.tokens_in:
+                    await db.execute(
+                        "UPDATE runs SET tokens_in = tokens_in + %s, tokens_out = tokens_out + %s, usd = usd + %s WHERE id = %s",
+                        (result.tokens_in, result.tokens_out, result.usd, step.ref.run),
+                    )
             return None
 
     @activity.defn

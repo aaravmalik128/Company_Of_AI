@@ -43,7 +43,8 @@
         "call_id": { "type": "string", "format": "uuid", "description": "New for every try, because every try is a new bill" },
         "tenant_id": { "type": "string", "format": "uuid" },
         "run_id": { "type": "string", "format": "uuid" },
-        "turn": { "type": "integer", "minimum": 1, "description": "The turn being thought about. Its progress step (place 0) must not have ended" },
+        "turn": { "type": "integer", "minimum": 1, "description": "With place: the step that thinks (run_steps). It must not have ended" },
+        "place": { "type": "integer", "minimum": 0, "default": 0, "description": "0: the agent decides what is next. More: a tool that needs a model itself, such as taking the facts out of a page" },
         "model": { "type": "string", "description": "A name from shared/models.json" },
         "most_in": { "type": "integer", "minimum": 0, "maximum": 272000, "description": "Tokens" },
         "most_out": { "type": "integer", "minimum": 0 }

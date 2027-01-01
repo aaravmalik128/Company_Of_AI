@@ -4,7 +4,7 @@ import { record } from "@/modules/audit/server";
 import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import type { AgentId, AgentLook } from "@/modules/office/agents";
-import type { Live, Run, Session, Snapshot, Step } from "./types";
+import type { Finished, Live, Run, Session, Snapshot, Step } from "./types";
 
 /** What one panel looks at: an agent, and maybe one older chat of it. */
 export type View = Owner & { agent: AgentId; session: string | null };
@@ -100,6 +100,20 @@ export function loadLive({ tenantId, userId }: Owner): Promise<Live> {
       [run.id],
     );
     return { agent, run, steps: steps.rows.reverse() };
+  });
+}
+
+/** The newest background work of this user that is done. */
+export function loadFinished({ tenantId, userId }: Owner): Promise<Finished> {
+  return asTenant(tenantId, async (db) => {
+    const { rows } = await db.query<NonNullable<Finished>>(
+      `SELECT a.slug AS agent, ${ms("r.ended_at")} AS "endedAt" FROM runs r JOIN agents a ON a.id = r.agent_id
+        WHERE r.kind = 'background' AND r.status = 'done' AND a.slug IS NOT NULL
+          AND (r.session_id IS NULL OR r.session_id IN (SELECT id FROM sessions WHERE user_id = $1))
+        ORDER BY r.ended_at DESC LIMIT 1`,
+      [userId],
+    );
+    return rows[0] ?? null;
   });
 }
 

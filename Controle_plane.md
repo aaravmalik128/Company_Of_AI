@@ -165,6 +165,7 @@ Before a model may think, only 1, 2 and 6 are asked.
 |---|---|
 | Could call any action it could name, such as `GMAIL_SEND_EMAIL` | "this tool does not exist" |
 | Every agent could use up the costly patent search | Only the Researcher and the Product manager have it |
+| A question about a law was answered from any website | `search_law` searches only official sites: governments, courts, patent offices. Only the same two roles have it |
 
 ### 7. You choose the tools of each agent
 

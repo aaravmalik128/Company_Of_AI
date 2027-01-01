@@ -39,6 +39,10 @@ class Decision:
 class ToolResult:
     output: str
     links: list[dict[str, str]] = field(default_factory=list)  # [{title, url}], every exact address
+    tokens_in: int = 0  # of a tool that asks a model itself
+    tokens_out: int = 0
+    tokens_thinking: int = 0
+    usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -73,6 +77,7 @@ class Run:
     done: list[str] = field(default_factory=list)  # finished cards, which have left the whiteboard. The last one first
     counts: list[str] = field(default_factory=list)  # how many were done and added per period, counted by the database
     work: list[str] = field(default_factory=list)  # what this agent did in the background, the newest first
+    going: dict[UUID, str] = field(default_factory=dict)  # background runs of this chat that have just started: title and task
     company: str = ""  # what the founder told us about the company
 
 
@@ -113,4 +118,4 @@ class Agent(Protocol):
 
     async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
         """Can be called twice for the same step, then with the same `at`. Raise ToolFailed for what the agent should
-        hear, and Waits when the founder has to accept it first. After any other error the worker tries the step again, for example when policy is down."""
+        hear, Waits when the founder has to accept it first, and NoInternet when nothing can be reached. After any other error the worker tries the step again, for example when policy is down."""

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -40,6 +41,8 @@ CARD_STATES = {
     "needs_approval": "WAITS FOR THE USER'S OK",
 }
 SHOWN = 5
+STEPS_TOLD = 8  # a research has many more
+SOURCE = re.compile(r"\s*\[\d+\]\([^)]*\)")  # [2](https://...): nobody wants to hear that
 LATELY_DAYS = 31
 LOOK_AGAIN_S = 5  # Postgres wakes us at once; this is for when that message got lost
 TOGETHER_S = 0.1  # changes this close to each other are read in one go
@@ -67,12 +70,12 @@ class Job:
             parts.append(f"now: {'; '.join(running) or 'thinking about the next step'}")
         if self.status not in ENDED:
             parts.append(f"asked {now - self.began:.0f} seconds ago")
-        parts.append(f"finished steps: {'; '.join(done) or 'none'}")
+        parts.append(f"finished steps: {len(done)}{f", the last: {'; '.join(done[-STEPS_TOLD:])}" if done else ''}")
         if failed:
             parts.append(f"failed steps: {'; '.join(failed)}")
         parts += [f"NEEDS ACCEPT OR REJECT ON THE SCREEN: {ask['title']}. {ask['about']} {ask['args']}" for ask in self.asks]
         if self.status in ENDED:
-            parts.append(f"{'why it failed' if self.status == 'failed' else 'what came out'}: {self.result[:2500] or 'nothing'}")
+            parts.append(f"{'why it failed' if self.status == 'failed' else 'what came out'}: {SOURCE.sub("", self.result)[:2500] or 'nothing'}")
         return " | ".join(parts)
 
 
@@ -168,7 +171,7 @@ class Desk:
         news = []
         for job in self.jobs:
             if job.status in ("done", "failed"):
-                news.append((f"end:{job.id}", f'"{job.task[:120]}" has ended. Say what came out of it, or what failed and why.'))
+                news.append((f"end:{job.id}", f'"{job.task[:120]}" has ended. Tell them the answer itself, for everything they asked, or what failed and why.'))
             news += [
                 (ask["id"], f"This needs their Accept or Reject on the screen: {ask['title']}. Say what it is and to whom.")
                 for ask in job.asks

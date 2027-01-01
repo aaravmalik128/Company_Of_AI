@@ -96,6 +96,16 @@ class Brain:
             await asyncio.gather(*asks, return_exceptions=True)  # a wrong key is reported by the first message
             await asyncio.sleep(KEEP_WARM)
 
+    async def online(self) -> bool:
+        """Is there internet at all? Free: it only asks what the model is called."""
+        try:
+            await self.openai.models.retrieve(self.model)
+        except (APIConnectionError, httpx.TransportError):
+            return False
+        except APIStatusError:
+            pass  # a no is an answer too
+        return True
+
     async def close(self) -> None:
         await self.openai.close()
 

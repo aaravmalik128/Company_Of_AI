@@ -62,7 +62,7 @@ def make_team(pool: Pool) -> tuple[Agent, list[Coroutine[Any, Any, None]]]:
     brain = Brain(policy, os.environ["OPENAI_API_KEY"])
     agents: dict[str, Agent] = {
         "Manager": Manager(policy, brain, Whiteboard(pool)),
-        "Researcher": Researcher(brain, CaseFile(pool)),
+        "Researcher": Researcher(policy, brain, CaseFile(pool)),
     }
     return Team(agents), [brain.keep_warm()]
 

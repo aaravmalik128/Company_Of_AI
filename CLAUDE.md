@@ -111,7 +111,7 @@ Fill this in as each part is scaffolded.
 - Live words: how a token gets from the model to the screen is in `infra/workers/README.md` ("Every word at once").
 - Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/shared/tools/README.md`. `agent/agents/test/search_live.py` costs money, ask first.
 - The Manager: `agent/agents/README.md`. Ask it something from the terminal: `cd infra/workers; uv run ask.py "..."` (real model). Whiteboard: `client/src/modules/board/`, the walk is `client/src/modules/office/boardWalk.ts`.
-- The Researcher: `agent/agents/README.md`, plan and phases in `docs/Researcher_plan.md`. Contract `shared/research.schema.json`, tables `db/0022_research.sql`.
+- The Researcher: `agent/agents/README.md`, plan and phases in `docs/Researcher_plan.md`. Contract `shared/research.schema.json`, tables `db/0022_research.sql`, `db/0023_research_pages.sql`, `db/0025_research_verdicts.sql` and `db/0026_research_deep.sql`.
 - The Manager's harness: `agent/agents/test/agent_harness/`. Build the policy server first (the command above). `queries.py` asks the real Manager through the real worker (about half a cent, ask first; `queries.py free` uses a scripted model), `routing.py` and `checking.py` test the decisions, `apps_live.py` calls all 42 Gmail and Notion tools (free). `cards.py` and `hands.py` do the work of a card: in tests only, no agent uses them yet. Never run two that use Notion at the same time: they see each other's boards.
 - Rebuild the E2B template: `uv run --no-project --with e2b --with python-dotenv infra/e2b/template.py`
 

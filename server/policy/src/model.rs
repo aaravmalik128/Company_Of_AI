@@ -46,8 +46,10 @@ pub struct Reserve {
     pub call_id: Uuid,
     pub tenant_id: Uuid,
     pub run_id: Uuid,
-    /// The turn that is being thought about. Its first line (place 0) must be open.
+    /// The step that thinks: the first line of a turn (place 0), or a tool that needs a model itself. It must be open.
     pub turn: i32,
+    #[serde(default)]
+    pub place: i16,
     pub model: String,
     pub most_in: u32,
     pub most_out: u32,
@@ -96,7 +98,7 @@ pub async fn reserve(pool: &PgPool, ask: &Reserve) -> Result<Cost, Error> {
         tenant_id: ask.tenant_id,
         run_id: ask.run_id,
         turn: ask.turn,
-        place: 0,
+        place: ask.place,
         tool: "model_call".into(),
         args: Value::Null,
     };

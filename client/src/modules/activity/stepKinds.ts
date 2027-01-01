@@ -7,10 +7,14 @@ import {
   createLucideIcon,
   FileText,
   GraduationCap,
+  ListChecks,
   ListTree,
   type LucideIcon,
   Newspaper,
+  Scale,
   ScrollText,
+  ShieldQuestion,
+  Table2,
   Telescope,
   Wrench,
 } from "lucide-react";
@@ -47,6 +51,11 @@ const TOOLS: Record<string, StepKind> = {
   start_research: { name: "Research", Icon: Telescope },
   save_scope: { name: "What to find out", Icon: FileText },
   save_questions: { name: "Questions", Icon: ListTree },
+  save_verdicts: { name: "What is proven", Icon: ListChecks },
+  save_report: { name: "Report", Icon: FileText },
+  save_audit: { name: "Check of the report", Icon: ListChecks },
+  save_challenge: { name: "Doubts", Icon: ShieldQuestion },
+  save_chart: { name: "Parts of the idea", Icon: Table2 },
   // the two tools of a voice call (agent/voice/talker.py)
   look_at_whiteboard: {
     name: "Whiteboard",
@@ -60,20 +69,14 @@ const TOOLS: Record<string, StepKind> = {
   search_web: {
     name: "Web search",
     Icon: WebSearch,
-    doing: "Searching the web",
-    did: "Searched the web",
   },
   search_news: {
     name: "News search",
     Icon: Newspaper,
-    doing: "Searching the news",
-    did: "Searched the news",
   },
   search_papers: {
     name: "Research papers",
     Icon: GraduationCap,
-    doing: "Looking for papers",
-    did: "Looked for papers",
   },
   search_patents: {
     name: "Patents",
@@ -81,11 +84,13 @@ const TOOLS: Record<string, StepKind> = {
     doing: "Looking for patents",
     did: "Looked for patents",
   },
+  search_law: {
+    name: "Laws",
+    Icon: Scale,
+  },
   read_page: {
     name: "Reading a page",
     Icon: FileText,
-    doing: "Reading a page",
-    did: "Read a page",
   },
 };
 

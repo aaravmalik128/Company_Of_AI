@@ -6,18 +6,28 @@ that wait for each other, would never be looked at.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
+from datetime import datetime
 from string import ascii_uppercase
 from typing import Any, Literal, Protocol
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from ..shared.run import Run
+from ..shared.tools.policy import Page
 
 START, SAVE_SCOPE, SAVE_QUESTIONS = "start_research", "save_scope", "save_questions"
+SAVE_VERDICTS, SAVE_REPORT, SAVE_AUDIT = "save_verdicts", "save_report", "save_audit"
+SAVE_CHALLENGE, SAVE_CHART = "save_challenge", "save_chart"
 AT_ONCE = 3  # questions that are looked at together
 LONGEST = 1_000  # characters of a question
 
-Kind = Literal["pricing", "website", "patents", "comparison", "general"]
+# Days after which a page from an earlier research is opened again. A start, until we have measured it
+PRICES_DAYS, OTHER_DAYS, PATENT_DAYS, PAPER_DAYS = 7, 30, 90, 36_500
+
+Kind = Literal["pricing", "website", "patents", "legal", "comparison", "general"]
 TEXT: dict[str, Any] = {"type": "string"}
 TEXTS: dict[str, Any] = {"type": "array", "items": TEXT}
 
@@ -25,6 +35,7 @@ TEXTS: dict[str, Any] = {"type": "array", "items": TEXT}
 class Start(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     task: str = Field(min_length=1)
+    instead_of: list[UUID] = []  # researches of this chat that are stopped, because this one does their work too
 
 
 class Scope(BaseModel):
@@ -42,10 +53,83 @@ class Question(BaseModel):
     why: str = ""
     important: bool = False
     waits_for: list[str] = []
+    part: str = ""  # short name of the part of an idea it is about: a column of the table of parts (chart.py)
 
 
 class Questions(BaseModel):
     questions: list[Question] = Field(min_length=1)
+
+
+class Fact(BaseModel):
+    question: str  # its id
+    fact: str
+    quote: str  # word for word from the page
+    why_not: str = ""  # empty: it may be used (check.py)
+
+
+class PageRead(BaseModel):
+    id: UUID  # of the step that read it
+    url: str
+    title: str
+    published: str
+    text: str
+    copy_of: str = ""  # the address of a page with the same text
+    opened_at: datetime | None = None  # None: just now
+    gone: list[str] = []  # what an earlier research read here and is no longer there
+    facts: list[Fact]
+
+
+class Opened(BaseModel):
+    """The text of a page that was opened before, by this research or an earlier one."""
+
+    page: Page
+    at: datetime
+    earlier: bool  # by another research
+
+
+class Known(BaseModel):
+    """A page in which an earlier research found something."""
+
+    url: str
+    title: str
+    opened_at: datetime
+    facts: list[str]
+
+
+class Proof(BaseModel):
+    """A fact that was not thrown out, with its page."""
+
+    question: str
+    fact: str
+    quote: str
+    url: str
+    title: str
+    published: str
+    copy_of: str
+
+
+class Verdict(BaseModel):
+    """Is a question proven, after one round of looking?"""
+
+    question: str  # its id
+    verdict: Literal["enough", "weak", "missing", "contradiction", "unknown"]
+    why: str = ""
+    look: str = ""  # what the next round should look for
+    clash: list[int] = []  # the facts that disagree: 1, 2, 3 in the order of Cases.proofs
+
+
+class Verdicts(BaseModel):
+    round: int
+    facts: int  # how many there were in all after this round
+    verdicts: list[Verdict]
+    new: list[Question] = []  # what nobody thought of before
+
+
+class Challenge(BaseModel):
+    """A fresh look for what could prove the answer wrong."""
+
+    why: str
+    new: list[Question] = []  # empty: nothing left to doubt
 
 
 class Cases(Protocol):
@@ -54,6 +138,24 @@ class Cases(Protocol):
     async def start(self, run: Run, start: Start) -> None: ...
     async def save_scope(self, run: Run, scope: Scope) -> None: ...
     async def save_questions(self, run: Run, questions: list[Question]) -> None: ...
+    async def page(self, run: Run, id: UUID) -> PageRead | None: ...
+    async def text_of(self, run: Run, url: str, days: int) -> Opened | None: ...  # days: how old one of another research may be
+    async def known(self, run: Run, words: str) -> list[Known]: ...  # from earlier researches, what fits these words best
+    async def facts_before(self, run: Run, url: str) -> list[tuple[Fact, datetime]]: ...  # of the last research that read it
+    async def texts(self, run: Run, urls: list[str]) -> list[Page]: ...  # of this research
+    async def gone(self, run: Run) -> list[tuple[str, str]]: ...  # address, and what is no longer there
+    async def save_page(self, run: Run, page: PageRead) -> str: ...
+    async def proofs(self, run: Run) -> list[Proof]: ...  # in the order they were read, so a number stays the same fact
+    async def save_verdicts(self, run: Run, found: Verdicts) -> None: ...
+
+
+def fresh_days(url: str, kinds: Sequence[Kind]) -> int:
+    """How long a page may be used again. Prices change fast, a paper never does."""
+    if "arxiv.org/" in url:
+        return PAPER_DAYS
+    if "patents.google.com/" in url:
+        return PATENT_DAYS
+    return PRICES_DAYS if "pricing" in kinds else PATENT_DAYS if set(kinds) <= {"legal", "patents"} else OTHER_DAYS
 
 
 def shape(**fields: dict[str, Any]) -> dict[str, Any]:
@@ -63,8 +165,43 @@ def shape(**fields: dict[str, Any]) -> dict[str, Any]:
 
 START_SHAPE = shape(title=TEXT, task=TEXT)
 SCOPE_SHAPE = shape(goal=TEXT, decision=TEXT, assumptions=TEXTS)
-QUESTION = shape(id=TEXT, question=TEXT, why=TEXT, important={"type": "boolean"}, waits_for=TEXTS)
+QUESTION = shape(id=TEXT, question=TEXT, why=TEXT, important={"type": "boolean"}, waits_for=TEXTS, part=TEXT)
 TRACKS_SHAPE = shape(tracks={"type": "array", "items": shape(name=TEXT, questions={"type": "array", "items": QUESTION})})
+
+
+SEARCH = shape(source={"type": "string", "enum": ["web", "news", "papers", "patents", "law"]}, query=TEXT, days={"type": "integer"})
+
+
+# The ids are part of these shapes. So the model can't write one in its own way, and can't leave a question out
+def route_shape(ids: list[str]) -> dict[str, Any]:
+    return shape(**{id: shape(first=SEARCH, more={"type": "array", "items": SEARCH}) for id in ids})
+
+
+def pick_shape(ids: list[str]) -> dict[str, Any]:
+    return shape(pages={"type": "array", "items": shape(n={"type": "integer"}, questions={"type": "array", "items": one_of(ids)})})
+
+
+def facts_shape(ids: list[str]) -> dict[str, Any]:
+    return shape(facts={"type": "array", "items": shape(question=one_of(ids), quote=TEXT, fact=TEXT)})
+
+
+def challenge_shape(ids: list[str]) -> dict[str, Any]:
+    return shape(why=TEXT, new=new_shape(ids))
+
+
+def new_shape(ids: list[str]) -> dict[str, Any]:
+    new = shape(belongs_to=one_of(ids), question=TEXT, why=TEXT, important={"type": "boolean"})
+    return {"type": "array", "items": new}
+
+
+def verify_shape(ids: list[str]) -> dict[str, Any]:
+    kinds = ["enough", "weak", "missing", "contradiction", "unknown"]
+    verdict = shape(why=TEXT, verdict=one_of(kinds), look=TEXT, clash={"type": "array", "items": {"type": "integer"}})
+    return shape(verdicts=shape(**dict.fromkeys(ids, verdict)), new=new_shape(ids))
+
+
+def one_of(values: list[str]) -> dict[str, Any]:
+    return {"type": "string", "enum": values}
 
 
 def tidy(tracks: list[dict[str, Any]]) -> list[Question]:
@@ -84,7 +221,7 @@ def tidy(tracks: list[dict[str, Any]]) -> list[Question]:
                 id = f"{letters(place)}{number}"
                 asked[text.lower()] = id
                 kept.append(Question(id=id, track=track["name"].strip() or "Questions", question=text, why=q["why"].strip(),
-                                     important=q["important"], waits_for=q["waits_for"]))  # fmt: skip
+                                     important=q["important"], waits_for=q["waits_for"], part=" ".join(q["part"].split())[:40]))  # fmt: skip
             now.setdefault(q["id"].strip(), asked[text.lower()])
         place += number > 0
     for q in kept:
@@ -94,6 +231,21 @@ def tidy(tracks: list[dict[str, Any]]) -> list[Question]:
         if reaches(q.id, {k.id: k.waits_for for k in kept}):
             q.waits_for = []
     return kept
+
+
+def added(questions: list[Question], new: list[dict[str, Any]]) -> list[Question]:
+    """Questions that came up on the way: the next free number in the track of the one they belong to, and none twice."""
+    all, asked = list(questions), {q.question.lower() for q in questions}
+    for n in new:
+        text = " ".join(n["question"].split())[:LONGEST]
+        parent = next((q for q in questions if q.id == n["belongs_to"]), None)
+        if not text or not parent or text.lower() in asked:
+            continue
+        letter = parent.id.rstrip("0123456789")
+        number = max(int(q.id[len(letter) :]) for q in all if q.id.rstrip("0123456789") == letter) + 1
+        asked.add(text.lower())
+        all.append(Question(id=f"{letter}{number}", track=parent.track, question=text, why=n["why"].strip(), important=n["important"]))
+    return all[len(questions) :]
 
 
 def letters(place: int) -> str:
@@ -114,24 +266,35 @@ def reaches(id: str, waits: dict[str, list[str]]) -> bool:
     return False
 
 
-def ready(questions: list[Question], answered: set[str]) -> list[Question]:
+def ready(questions: list[Question], closed: set[str]) -> list[Question]:
     """What can be looked at now: important ones first, then in the order of the plan."""
-    free = [q for q in questions if q.id not in answered and answered.issuperset(q.waits_for)]
+    free = [q for q in questions if q.id not in closed and closed.issuperset(q.waits_for)]
     return sorted(free, key=lambda q: not q.important)  # sorted keeps the order of equals
 
 
-def tell(questions: list[Question], scope: Scope) -> str:
-    """The plan as the founder reads it. From code, so it says exactly what is saved."""
-    tracks = list(dict.fromkeys(q.id.rstrip("0123456789") for q in questions))
-    many, parts = len(questions), len(tracks)
-    size = f"{many} questions" if many > 1 else "1 question"
-    said = [f"The plan is ready: {size}{f' in {parts} parts' if parts > 1 else ''}. Nothing has been searched yet.", f"**Goal:** {scope.goal}"]
-    for track in tracks:
-        mine = [q for q in questions if q.id.rstrip("0123456789") == track]
-        lines = [f"- **{q.id}** {q.question}" + (f" *(after {', '.join(q.waits_for)})*" if q.waits_for else "") for q in mine]
-        said.append("\n".join(([f"**{mine[0].track}**", ""] if parts > 1 else []) + lines))
-    if scope.assumptions:
-        said.append("**I assumed:**\n\n" + "\n".join(f"- {a}" for a in scope.assumptions))
-    if many > 1:
-        said.append(f"**First:** {', '.join(q.id for q in ready(questions, set())[:AT_ONCE])}")
+def facts_only(questions: list[Question], scope: Scope, proofs: list[Proof], failed: int, why: str) -> str:
+    """Without a model: every fact under its question. For when no report could be written. failed: pages and searches."""
+    pages = len({p.url for p in proofs})
+    head = f"{why} For {count(len(questions), 'question')} there are {count(len(proofs), 'fact')} from {count(pages, 'page')}."
+    if failed:
+        head += f" {count(failed, 'search or page', 'searches or pages')} did not work."
+    said = [head, f"**Goal:** {scope.goal}"]
+    for q in questions:
+        mine = [p for p in proofs if p.question == q.id]
+        said.append(f"**{q.id} {q.question}**\n\n" + ("\n".join(line_of(p) for p in mine) or "No proof found."))
     return "\n\n".join(said)
+
+
+def count(number: int, one: str, many: str = "") -> str:
+    return f"{number} {one if number == 1 else many or one + 's'}"
+
+
+def line_of(p: Proof) -> str:
+    title = re.sub(r"[\[\]\n]", " ", p.title).strip()[:80] or "source"  # it comes from a website
+    date = f", {p.published[:10]}" if p.published else ""
+    copy = ", same text as another page" if p.copy_of else ""
+    return f"- {p.fact} ([{title}]({link(p.url)}){date}{copy})"
+
+
+def link(url: str) -> str:
+    return url.replace("(", "%28").replace(")", "%29")

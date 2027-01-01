@@ -3,9 +3,10 @@
   "tools": [
     { "name": "search_web", "file": "search.py", "kind": "read", "roles": "all", "about": "Web pages (Tavily, backup Firecrawl)" },
     { "name": "search_news", "file": "search.py", "kind": "read", "roles": "all", "about": "Recent news (Tavily, backup Firecrawl)" },
-    { "name": "search_papers", "file": "search.py", "kind": "read", "roles": "all", "about": "Research papers (arXiv, backup Tavily on arxiv.org)" },
-    { "name": "search_patents", "file": "search.py", "kind": "read", "roles": ["Researcher", "Product manager"], "about": "Patents (Google Patents through SerpApi). Only 250 a month on the free plan" },
-    { "name": "read_page", "file": "search.py", "kind": "read", "roles": "all", "about": "The text of one public page or PDF (Firecrawl)" },
+    { "name": "search_papers", "file": "search.py", "kind": "read", "roles": "all", "about": "Research papers (a few words: arXiv, a description: Tavily on arxiv.org)" },
+    { "name": "search_patents", "file": "search.py", "kind": "read", "roles": ["Researcher", "Product manager"], "about": "Patents. A description goes to Tavily on patents.google.com, exact words, class codes and owners to SerpApi (250 a month on the free plan)" },
+    { "name": "search_law", "file": "search.py", "kind": "read", "roles": ["Researcher", "Product manager"], "about": "Laws, rules, courts and patent offices: official sites only (Tavily)" },
+    { "name": "read_page", "file": "search.py", "kind": "read", "roles": "all", "about": "The text of one public page or PDF (Firecrawl). A patent comes whole" },
 
     { "name": "gmail_search", "file": "gmail.py", "kind": "read", "roles": ["Manager", "Product manager", "GTM"], "app": "gmail", "group": "Read", "composio": "GMAIL_FETCH_EMAILS", "about": "Find emails" },
     { "name": "gmail_read", "file": "gmail.py", "kind": "read", "roles": ["Manager", "Product manager", "GTM"], "app": "gmail", "group": "Read", "composio": "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "about": "Open an email" },

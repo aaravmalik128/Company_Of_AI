@@ -21,6 +21,7 @@ import {
   type MeshStandardMaterial,
   Vector3,
 } from "three";
+import { useFinished } from "@/modules/activity/useLive";
 import { useVoice } from "@/modules/voice/store";
 import type { AgentLook, Moment } from "./agents";
 import { type ArmPose, armGeometry, bendArm } from "./arm";
@@ -83,7 +84,9 @@ export function Agent({
   const arms = useMemo(() => [armGeometry(), armGeometry()], []);
 
   const turns = useRef(0); // which gesture comes next
-  const gesture = useRef<{ n: number; start: number } | null>(null);
+  const gesture = useRef<{ n: number; start: number; all?: boolean } | null>(
+    null,
+  ); // all: the next ones come right after it
   const blink = useRef(0); // when the last blink began
   const settled = useRef(false); // arms are in the rest pose
   const held = useRef<Bearing | null>(null); // how it holds itself on a call; null: not on one
@@ -133,6 +136,15 @@ export function Agent({
     gesture.current = { n: Math.max(0, n), start: performance.now() };
     invalidate();
   }, [waved, look, invalidate]);
+
+  // Its background work is done: every gesture once, so it jumps and waves
+  const finished = useFinished((s) => s.agent === look.id);
+  useEffect(() => {
+    if (!finished) return;
+    gesture.current = { n: 0, start: performance.now(), all: true };
+    useFinished.setState({ agent: null });
+    invalidate();
+  }, [finished, invalidate]);
 
   // On a call: frames while somebody talks, and none while it is quiet
   useEffect(() => {
@@ -250,7 +262,9 @@ export function Agent({
     if (g) {
       const { seconds, at } = look.gestures[g.n];
       const t = (now - g.start) / 1000;
-      if (t >= seconds) gesture.current = null;
+      const more = g.all && g.n + 1 < look.gestures.length;
+      if (t >= seconds)
+        gesture.current = more ? { n: g.n + 1, start: now, all: true } : null;
       else {
         moment = at(calm() ? 0 : t);
         k = Math.min(

@@ -52,8 +52,8 @@ time to the first word and the time it took. OpenAI never gives out the reasonin
 
 ## Without internet
 
-Work in the background tries a thought 4 times, then sleeps, looks again every minute and goes on with the same step
-(`decide` in `workflow.py`). The panel says so. A connection that was never made is not counted as paid. A chat message does not wait: it fails
+Work in the background tries a thought, a search or a page 4 times, then sleeps, looks again every minute and goes on with the same step
+(`online` in `workflow.py`). The panel says so. A connection that was never made is not counted as paid. A chat message does not wait: it fails
 after 10 tries, because somebody is sitting in front of it.
 
 ## Waiting for the founder

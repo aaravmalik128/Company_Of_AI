@@ -1,7 +1,7 @@
 // The whiteboard in the browser. No model is asked for anything here: a card that was saved is a card on the board.
 // `unwritten` are the cards that came in while you look at the office. The Manager walks to the board and writes them
 // there (office/Manager.tsx), and until that moment the picture on the wall does not show them.
-import { useCallback } from "react";
+import { useMemo } from "react";
 import { create } from "zustand";
 import { useStream } from "@/modules/activity/useStream";
 import { Board, type Card } from "./types";
@@ -33,9 +33,9 @@ export const useBoard = create<State>((set) => ({
 /** Keeps the board up to date while the office is on screen. */
 export function useBoardLive() {
   const receive = useBoard((s) => s.receive);
-  useStream(
-    "/api/board",
-    "board",
-    useCallback((data) => receive(Board.parse(data)), [receive]),
+  const on = useMemo(
+    () => ({ board: (data: unknown) => receive(Board.parse(data)) }),
+    [receive],
   );
+  useStream("/api/board", on);
 }

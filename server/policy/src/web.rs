@@ -5,9 +5,13 @@
 //! |----------------|--------------------------|---------------------|
 //! | search_web     | Tavily                   | Firecrawl           |
 //! | search_news    | Tavily, news only        | Firecrawl           |
-//! | search_papers  | arXiv                    | Tavily on arxiv.org |
-//! | search_patents | SerpApi (Google Patents) |                     |
-//! | read_page      | Firecrawl                |                     |
+//! | search_papers  | arXiv, for a few words   | Tavily on arxiv.org |
+//! | search_patents | Tavily on patents.google.com, for a description | SerpApi (Google Patents) |
+//! | search_law     | Tavily on official sites |                     |
+//! | read_page      | Firecrawl                | Tavily. For a patent SerpApi: its claims |
+//!
+//! Tavily finds by meaning, arXiv and SerpApi by exact words. So a long description of a paper goes to Tavily first, and a
+//! patent search with brackets, quotes, a class code or an owner goes to SerpApi first.
 //!
 //! Calls run at the same time, except where a provider forbids it (see `Limits`).
 
@@ -26,6 +30,7 @@ use crate::rules::{is_blocked, public_page};
 
 // List prices in dollars, checked 2026-12-28. Free plans pay nothing, but budgets count the list price.
 const TAVILY_SEARCH: f64 = 0.008; // 1 credit
+const TAVILY_READ: f64 = 0.0016; // 1 credit for 5 pages
 const FIRECRAWL_CREDIT: f64 = 0.002; // $5 for 2,500
 const FIRECRAWL_SEARCH: f64 = 2.0 * FIRECRAWL_CREDIT;
 const SERPAPI_SEARCH: f64 = 0.025; // $25 for 1,000
@@ -33,6 +38,15 @@ const SERPAPI_SEARCH: f64 = 0.025; // $25 for 1,000
 const PDF_PAGES: u32 = 10; // Firecrawl takes 1 credit per page of a PDF
 const SNIPPET: usize = 1_500; // characters
 const WHOLE_PAGE: usize = 30_000;
+const WHOLE_PATENT: usize = 1_000_000; // the claims come after the description, so a cut would lose what matters most
+
+const MOST_EXACT_WORDS: usize = 4; // arXiv wants every word in the paper, so more than this finds nothing
+const PATENTS: &str = "patents.google.com";
+/// Governments, courts, patent offices, and the places that keep the text of laws.
+const OFFICIAL: [&str; 13] = [
+    "*.gov", "*.gov.in", "*.nic.in", "*.gov.uk", "*.europa.eu", "*.gc.ca", "*.gov.au", "epo.org", "wipo.int", "law.cornell.edu",
+    "indiankanoon.org", "courtlistener.com", "gesetze-im-internet.de",
+];
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -111,10 +125,11 @@ impl Job {
     /// The most this can cost, backup included. Reserved before the call runs.
     pub fn most_usd(&self) -> f64 {
         match self {
-            Job::Read { .. } => f64::from(PDF_PAGES) * FIRECRAWL_CREDIT,
+            Job::Read { url } if patent_id(url).is_some() => FIRECRAWL_CREDIT + SERPAPI_SEARCH,
+            Job::Read { .. } => f64::from(PDF_PAGES) * FIRECRAWL_CREDIT + TAVILY_READ,
             Job::Search { tool, .. } => match tool.as_str() {
-                "search_papers" => TAVILY_SEARCH,
-                "search_patents" => SERPAPI_SEARCH,
+                "search_papers" | "search_law" => TAVILY_SEARCH,
+                "search_patents" => SERPAPI_SEARCH + TAVILY_SEARCH,
                 _ => TAVILY_SEARCH + FIRECRAWL_SEARCH,
             },
         }
@@ -172,17 +187,32 @@ impl Web {
 
     pub async fn run(&self, job: &Job, blocked: &[String]) -> Result<Found, Error> {
         let mut found = match job {
-            Job::Read { url } => self.firecrawl_read(url).await?,
+            Job::Read { url } if patent_id(url).is_some() => or_backup(self.firecrawl_read(url), self.serpapi_patent(url)).await?,
+            Job::Read { url } => or_backup(self.firecrawl_read(url), self.tavily_read(url)).await?,
             Job::Search { tool, args } => match tool.as_str() {
-                "search_web" => or_backup(self.tavily(args, "general", None, blocked), self.firecrawl_search(args, "web")).await?,
-                "search_news" => or_backup(self.tavily(args, "news", None, blocked), self.firecrawl_search(args, "news")).await?,
-                "search_papers" => or_backup(self.arxiv(args), self.tavily(args, "general", Some("arxiv.org"), blocked)).await?,
-                "search_patents" => self.serpapi(args).await?,
+                "search_web" => or_backup(self.tavily(args, "general", &[], blocked), self.firecrawl_search(args, "web")).await?,
+                "search_news" => or_backup(self.tavily(args, "news", &[], blocked), self.firecrawl_search(args, "news")).await?,
+                "search_papers" if args.query.split(' ').count() > MOST_EXACT_WORDS => {
+                    or_backup(self.tavily(args, "general", &["arxiv.org"], blocked), self.arxiv(args)).await?
+                }
+                "search_papers" => or_backup(self.arxiv(args), self.tavily(args, "general", &["arxiv.org"], blocked)).await?,
+                "search_patents" if is_exact(&args.query) => or_backup(self.serpapi(args), self.tavily(args, "general", &[PATENTS], blocked)).await?,
+                "search_patents" => or_backup(self.tavily(args, "general", &[PATENTS], blocked), self.serpapi(args)).await?,
+                "search_law" => self.tavily(args, "general", &OFFICIAL, blocked).await?,
                 other => return Err(Error::Internal(format!("{other} is on the list but not built"))),
             },
         };
-        let longest = if matches!(job, Job::Read { .. }) { WHOLE_PAGE } else { SNIPPET };
+        let longest = match job {
+            Job::Read { url } if patent_id(url).is_some() => WHOLE_PATENT,
+            Job::Read { .. } => WHOLE_PAGE,
+            Job::Search { .. } => SNIPPET,
+        };
         found.pages.retain(|page| !is_blocked(&page.url, blocked)); // also catches a page that sent us on to a blocked site
+        if matches!(job, Job::Search { tool, .. } if tool == "search_patents") {
+            for page in &mut found.pages {
+                page.url = in_english(&page.url);
+            }
+        }
         let mut seen = HashSet::new();
         found.pages.retain(|page| seen.insert(same_paper(&page.url)));
         for page in &mut found.pages {
@@ -195,7 +225,7 @@ impl Web {
         Ok(found)
     }
 
-    async fn tavily(&self, args: &SearchArgs, topic: &str, only: Option<&str>, blocked: &[String]) -> Result<Found, Error> {
+    async fn tavily(&self, args: &SearchArgs, topic: &str, only: &[&str], blocked: &[String]) -> Result<Found, Error> {
         #[derive(Deserialize)]
         struct Reply {
             results: Vec<Hit>,
@@ -210,8 +240,8 @@ impl Web {
         let mut body = json!({
             "query": args.query, "topic": topic, "search_depth": "basic", "max_results": args.results, "exclude_domains": blocked,
         });
-        if let Some(site) = only {
-            body["include_domains"] = json!([site]);
+        if !only.is_empty() {
+            body["include_domains"] = json!(only);
         }
         if let Some(days) = args.days {
             body["start_date"] = json!(days_ago(days).to_string());
@@ -274,6 +304,19 @@ impl Web {
         Ok(Found { provider: "firecrawl", usd, pages })
     }
 
+    async fn tavily_read(&self, url: &str) -> Result<Found, Error> {
+        let body = json!({ "urls": [url], "extract_depth": "basic", "format": "markdown" });
+        let request = self.http.post(format!("{}/extract", self.urls.tavily)).bearer_auth(&self.keys.tavily).json(&body);
+        let reply: Value = read_json("tavily", &self.keys.tavily, request).await?;
+        let hit = &reply["results"][0]; // a page that did not open is not in here, and costs nothing
+        let word = |name: &str| hit[name].as_str().map(str::to_owned);
+        let Some(text) = word("raw_content").filter(|text| !text.trim().is_empty()) else {
+            return Err(Error::Provider("the page did not open".into()));
+        };
+        let pages = vec![page(word("url").unwrap_or_else(|| url.to_owned()), word("title"), Some(text), None)];
+        Ok(Found { provider: "tavily", usd: TAVILY_READ, pages })
+    }
+
     async fn serpapi(&self, args: &SearchArgs) -> Result<Found, Error> {
         let request = self.http.get(format!("{}/search", self.urls.serpapi)).query(&[
             ("engine", "google_patents"),
@@ -300,6 +343,23 @@ impl Web {
         Ok(Found { provider: "serpapi", usd: SERPAPI_SEARCH, pages })
     }
 
+    /// The claims and citations of one patent, written with the headings of its page. Only the description is missing.
+    async fn serpapi_patent(&self, url: &str) -> Result<Found, Error> {
+        let id = patent_id(url).ok_or_else(|| Error::BadRequest("not a patent".into()))?;
+        let request = self.http.get(format!("{}/search", self.urls.serpapi)).query(&[
+            ("engine", "google_patents_details"),
+            ("patent_id", id),
+            ("api_key", &self.keys.serpapi),
+        ]);
+        let reply: Value = read_json("serpapi", &self.keys.serpapi, request).await?;
+        let Some(text) = patent_text(&reply) else {
+            return Err(Error::paid(SERPAPI_SEARCH, Error::Provider("the patent has no claims we can read".into())));
+        };
+        let word = |name: &str| reply[name].as_str().map(str::to_owned);
+        let pages = vec![page(url.to_owned(), word("title"), Some(text), word("publication_date"))];
+        Ok(Found { provider: "serpapi", usd: SERPAPI_SEARCH, pages })
+    }
+
     async fn arxiv(&self, args: &SearchArgs) -> Result<Found, Error> {
         let words = arxiv_words(&args.query);
         let asking = async {
@@ -322,6 +382,7 @@ impl Web {
 }
 
 /// The first answer that has results. If neither has, an empty answer still beats an error.
+/// What we paid the first one stays counted, also when it gave us nothing.
 async fn or_backup(
     first: impl Future<Output = Result<Found, Error>>,
     backup: impl Future<Output = Result<Found, Error>>,
@@ -332,7 +393,7 @@ async fn or_backup(
     }
     match (first, backup.await) {
         (Ok(empty), Ok(found)) => Ok(Found { usd: empty.usd + found.usd, ..found }), // we paid both
-        (Err(_), Ok(found)) => Ok(found),
+        (Err(why), Ok(found)) => Ok(Found { usd: why.usd() + found.usd, ..found }),
         (first, Err(_)) => first,
     }
 }
@@ -373,6 +434,51 @@ fn cut(text: &str, longest: usize) -> String {
         Some((end, _)) => format!("{} [cut]", &text[..end]),
         None => text.to_owned(),
     }
+}
+
+/// (memory) (idle OR offline), "persistent memory", assignee:Acme: words a search by meaning does not understand.
+fn is_exact(query: &str) -> bool {
+    query.contains(['(', '"']) || query.contains("assignee:")
+}
+
+/// One patent has a page per language, and one without. We want the English one, and each patent once.
+fn in_english(url: &str) -> String {
+    match patent_id(url).and_then(|id| id.split('/').nth(1)) {
+        Some(number) => format!("https://{PATENTS}/patent/{number}/en"),
+        None => url.to_owned(),
+    }
+}
+
+/// "patent/US12626167B2/en" in https://patents.google.com/patent/US12626167B2/en
+fn patent_id(url: &str) -> Option<&str> {
+    let id = url.strip_prefix("https://patents.google.com/")?.split(['?', '#']).next()?;
+    id.starts_with("patent/").then_some(id)
+}
+
+/// agent/agents/researcher/patents.py takes it apart again, like the page itself.
+fn patent_text(reply: &Value) -> Option<String> {
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let word = |value: &Value, name: &str| value[name].as_str().unwrap_or_default().to_owned();
+    let claims: Vec<String> = list(&reply["claims"]).iter().filter_map(|c| c.as_str().map(str::to_owned)).collect();
+    if claims.is_empty() {
+        return None;
+    }
+    let owner = list(&reply["assignees"]).first().and_then(Value::as_str).unwrap_or_default().to_owned();
+    let codes: Vec<String> = list(&reply["classifications"])
+        .iter()
+        .map(|c| format!("[G](#)\n\n[{}](#){}", word(c, "code"), word(c, "description")))
+        .collect();
+    let cited = |name: &str| {
+        list(&reply[name]["original"])
+            .iter()
+            .map(|c| format!("[{}](#)\n\n{} {}", word(c, "publication_number"), word(c, "assignee_original"), word(c, "title")))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+    Some(format!(
+        "Current Assignee\n{owner}\n\n### Abstract\n\n{}\n\n### Classifications\n\n{}\n\n### Claims\n\n{}\n\n### Patent Citations\n\n{}\n\n### Cited By\n\n{}",
+        word(reply, "abstract"), codes.join("\n\n"), claims.join("\n\n"), cited("patent_citations"), cited("cited_by"),
+    ))
 }
 
 fn days_ago(days: u16) -> time::Date {
@@ -444,6 +550,28 @@ mod tests {
             assert_eq!(same_paper(url), "2505.17344");
         }
         assert_eq!(same_paper("https://a.org/v2"), "https://a.org/v2");
+    }
+
+    #[test]
+    fn a_patent_is_known_by_its_address() {
+        assert_eq!(patent_id("https://patents.google.com/patent/US12626167B2/en"), Some("patent/US12626167B2/en"));
+        assert_eq!(patent_id("https://patents.google.com/?q=memory"), None);
+        assert_eq!(patent_id("https://example.com/patent/US1/en"), None);
+    }
+
+    #[test]
+    fn each_patent_once_and_in_english() {
+        for url in ["https://patents.google.com/patent/WO2025147358A1", "https://patents.google.com/patent/WO2025147358A1/fr"] {
+            assert_eq!(in_english(url), "https://patents.google.com/patent/WO2025147358A1/en");
+        }
+        assert!(is_exact("(G06N3/08) (memory)") && is_exact("assignee:Acme") && !is_exact("memory of an agent while idle"));
+    }
+
+    #[test]
+    fn a_patent_without_claims_is_no_use() {
+        assert!(patent_text(&json!({"title": "x", "abstract": "y"})).is_none());
+        let text = patent_text(&json!({"claims": ["1. A system"], "assignees": ["Acme"]})).unwrap();
+        assert!(text.contains("### Claims\n\n1. A system") && text.contains("Current Assignee\nAcme"));
     }
 
     #[test]

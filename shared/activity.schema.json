@@ -106,6 +106,12 @@
         "run": { "$ref": "#/$defs/Run" },
         "steps": { "type": "array", "items": { "$ref": "#/$defs/Step" }, "description": "The latest steps of the run, in the order they happened" }
       }
+    },
+    "Finished": {
+      "description": "GET /api/activity/live also sends one `finished` event after every change: the newest background work of this user that is done, or null. When a newer one comes, its agent jumps and waves in the office.",
+      "type": ["object", "null"],
+      "required": ["agent", "endedAt"],
+      "properties": { "agent": { "type": "string", "description": "By slug" }, "endedAt": { "type": "number" } }
     }
   }
 }

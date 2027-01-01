@@ -3,11 +3,10 @@ import { useEffect } from "react";
 
 const AGAIN_MS = 5000;
 
-/** `onData` has to stay the same function between renders. */
+/** What to do with each event. `on` has to stay the same object between renders. */
 export function useStream(
   url: string,
-  event: string,
-  onData: (data: unknown) => void,
+  on: Record<string, (data: unknown) => void>,
 ) {
   useEffect(() => {
     let events: EventSource | undefined;
@@ -20,7 +19,8 @@ export function useStream(
       stop();
       if (document.hidden) return;
       events = new EventSource(url);
-      events.addEventListener(event, (e) => onData(JSON.parse(e.data)));
+      for (const [event, take] of Object.entries(on))
+        events.addEventListener(event, (e) => take(JSON.parse(e.data)));
       events.onerror = () => {
         // after an error page the browser gives up, so we ask again ourselves
         if (events?.readyState === EventSource.CLOSED)
@@ -33,5 +33,5 @@ export function useStream(
       document.removeEventListener("visibilitychange", start);
       stop();
     };
-  }, [url, event, onData]);
+  }, [url, on]);
 }

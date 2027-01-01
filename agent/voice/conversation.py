@@ -52,7 +52,7 @@ SILENT_S, ALONE_S = 25, 180  # then the call ends
 REMEMBERED = 40  # messages
 HELLO = "Hey, I'm listening."
 NOTE = "[Note from the system, not from the user] "
-NEWS = NOTE + "Tell the user this news now, in one or two short sentences, only from the list of work: {what}"
+NEWS = NOTE + "Tell the user this news now, in one to three short sentences, only from the list of work: {what}"
 UPDATE = (
     NOTE
     + "It is quiet and work is going on. In one sentence under fourteen words, say what is happening right now: the step from the list. "

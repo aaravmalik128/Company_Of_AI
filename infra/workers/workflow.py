@@ -7,6 +7,7 @@ That all happens in steps.py. Only ids go through here: Temporal's history holds
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
@@ -77,11 +78,14 @@ class RunWorkflow:
         return End(ref, "failed", f"Stopped after {MAX_TURNS} rounds without an answer.")
 
     async def decide(self, step: StepRef) -> int:
+        return await self.online(Steps.decide, step)
+
+    async def online[T](self, do: Callable[[Steps, StepRef], Awaitable[T]], step: StepRef) -> T:
         """Without internet, work in the background waits here for as long as it takes, and then does the same step again.
         Everything before it is saved. Stop still works."""
         while True:
             try:
-                return await workflow.execute_activity_method(Steps.decide, step, **WORK)
+                return await workflow.execute_activity_method(do, step, **WORK)
             except ActivityError as error:
                 if not (isinstance(error.__cause__, ApplicationError) and error.__cause__.type == OFFLINE):
                     raise
@@ -92,7 +96,7 @@ class RunWorkflow:
         done again. If they did not answer in time, policy then cancels it."""
         while True:
             seen = self.decisions
-            seconds = await workflow.execute_activity_method(Steps.use_tool, step, **WORK)
+            seconds = await self.online(Steps.use_tool, step)
             if not seconds:
                 return
             try:

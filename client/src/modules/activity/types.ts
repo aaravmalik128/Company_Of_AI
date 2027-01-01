@@ -90,7 +90,13 @@ export const Live = z
   .object({ agent: z.string(), run: Run, steps: z.array(Step) })
   .nullable();
 
+/** The newest background work that is done, so its agent can jump when there is a new one. */
+export const Finished = z
+  .object({ agent: z.string(), endedAt: z.number() })
+  .nullable();
+
 export type Live = z.infer<typeof Live>;
+export type Finished = z.infer<typeof Finished>;
 export type Session = z.infer<typeof Session>;
 export type Run = z.infer<typeof Run>;
 export type Approval = z.infer<typeof Approval>;

@@ -5,7 +5,7 @@ The agents. **One folder per agent, and `shared/` for everything they have in co
 | Folder or file | What is in it |
 |---|---|
 | `manager/` | The Manager |
-| `researcher/` | The Researcher. It plans a research today, and does not search yet |
+| `researcher/` | The Researcher. It plans a research, reads the web, looks again until the questions are proven, and writes a report with its sources |
 | `shared/` | Used by every agent: `brain.py` (every model call, word by word), `live.py` (how words get out), `tools/` (Gmail, Notion, Google Docs, web), `loop.py` (working with tools), `run.py` (what the worker and an agent tell each other) |
 | `team.py` | Which agent does the work of which role |
 
@@ -48,7 +48,12 @@ It also keeps nothing in memory: every step is built again from the saved ones, 
 | File | What it does |
 |---|---|
 | `agent.py` | Talks, and starts a research with `start_research`. Start reading here |
-| `graph.py` | The research: a LangGraph with one node per step. Scope, Split, Next |
+| `graph.py` | The research: a LangGraph. Scope, Split, Recall, Next, Route, Collect, Verify, Challenge, Chart, Write, Audit |
+| `patents.py` | Plain code: takes a whole patent apart. Claims, the fitting part of the description, class codes, citations |
+| `chart.py` | The table of parts: an idea against the closest patents, papers and products. Code draws the conclusion |
+| `web.py` | One search, and one page from opening it to its facts |
+| `check.py` | Plain code: is the quote really on the page, and are the numbers in it? |
+| `report.py` | The report: which fact every sentence stands on. Links, sources and what is still open come from code |
 | `case.py` | The case file: goal and questions, and the code that repairs what a model gets wrong |
 | `prompts.py` | Every word the model is told |
 
@@ -57,11 +62,24 @@ message -> answer, or ask back
         -> start_research(title, task) -> a run of its own in the background, and it is free to talk
 card for the Researcher ----------------^ (db/0022_research.sql, started by the dispatcher)
 
-that run:  scope -> split -> next -> the plan
+that run:  scope -> split -> recall -> next -> route -> searches -> collect -> pages -> verify
+                           (code) <------ not proven yet, or a new question ---+
+                             |                            each page: open, extract, check, save
+                             +-> challenge (deep only, at most twice) -> next
+                             +-> chart (patents only) -> write -> audit -> the report
+                                   ^-------+ sentences without proof, once
 ```
 
-- Each node is one step of the worker. After a crash `graph.step` rebuilds the state from the saved steps and does the next node only.
+- Every thought, every search and every page is one step of the worker. After a crash `graph.step` rebuilds the state from the saved steps and goes on after the last one. A page is saved together with its facts (`db/0023_research_pages.sql`), so it is never read or paid again.
+- A fact is used only when `check.py` finds its quote on the page. The ones it threw out are kept with the reason.
 - Scope asks the Decision API what kind of research it is, while the model writes the goal. In neutral mode one small question is not split.
+- After every round Verify calls each question proven, weak, missing, contradicted or not public. Everything but proven and not public is looked for again with other words. The same verdict 2 times in a row (deep: 3) closes a question, and 30 rounds are a safety stop.
+- A sentence of the report names its facts. Code checks the numbers, and a model that sees only the sentence and the quotes checks the meaning. What is wrong is corrected once, and then taken out.
+- Two messages for one wish, such as a sentence with a pause in it, become one research: the Decision API says if the new message belongs to a research of the last 10 minutes that still runs. That one is stopped, and the new one gets both tasks (`app.start_research` in `db/0026_research_deep.sql`).
+- Recall looks in the earlier researches of the company before the first search. A page that is still fresh is used without opening it: 7 days for prices, 30 for other pages, 90 for patents and laws, always for papers (`fresh_days` in `case.py`). An older one is opened again, and the report says which numbers are gone.
+- Route chooses for every question: web, news, papers, patents, law, or several. The class codes and owners of the closest patents, and the patents they cite, lead to the next ones.
+- Nothing in a report says that no patent exists. It says what was searched, what was closest, and which part was not found.
+- No page or no search works in two rounds? The run fails and says why. No money left? It ends with the facts until then.
 - Neutral or deep is chosen on the Researcher's page. A run keeps the mode it started with.
 
 ## A new agent

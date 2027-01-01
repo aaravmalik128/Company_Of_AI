@@ -103,7 +103,7 @@ class Policy:
 
     async def reserve(self, at: Caller, bill: UUID, model: str, most_in: int, most_out: int) -> None:
         """Before a model call. NotDone: this agent may not go on, or there is no money left. Used by brain.py only."""
-        ids = {"call_id": str(bill), "tenant_id": str(at.tenant_id), "run_id": str(at.run_id), "turn": at.turn}
+        ids = {"call_id": str(bill), "tenant_id": str(at.tenant_id), "run_id": str(at.run_id), "turn": at.turn, "place": at.place}
         await self.post("/v1/model/reserve", {**ids, "model": model, "most_in": most_in, "most_out": most_out})
 
     async def settle(self, at: Caller, bill: UUID, tokens_in: int = 0, cached: int = 0, cache_write: int = 0, tokens_out: int = 0) -> None:
