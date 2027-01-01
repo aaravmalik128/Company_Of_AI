@@ -95,8 +95,14 @@ export const Finished = z
   .object({ agent: z.string(), endedAt: z.number() })
   .nullable();
 
+/** The newest file an agent put into the Vault, so it can carry it there in the office when there is a new one. */
+export const Filed = z
+  .object({ agent: z.string(), name: z.string(), savedAt: z.number() })
+  .nullable();
+
 export type Live = z.infer<typeof Live>;
 export type Finished = z.infer<typeof Finished>;
+export type Filed = z.infer<typeof Filed>;
 export type Session = z.infer<typeof Session>;
 export type Run = z.infer<typeof Run>;
 export type Approval = z.infer<typeof Approval>;

@@ -49,6 +49,7 @@ const TOOLS: Record<string, StepKind> = {
   add_card: { name: "Whiteboard", Icon: ClipboardList },
   // the Researcher's own (agent/agents/researcher)
   start_research: { name: "Research", Icon: Telescope },
+  save_file: { name: "Vault", Icon: FileText },
   save_scope: { name: "What to find out", Icon: FileText },
   save_questions: { name: "Questions", Icon: ListTree },
   save_verdicts: { name: "What is proven", Icon: ListChecks },

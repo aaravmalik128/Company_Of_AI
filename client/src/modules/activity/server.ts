@@ -4,7 +4,15 @@ import { record } from "@/modules/audit/server";
 import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import type { AgentId, AgentLook } from "@/modules/office/agents";
-import type { Finished, Live, Run, Session, Snapshot, Step } from "./types";
+import type {
+  Filed,
+  Finished,
+  Live,
+  Run,
+  Session,
+  Snapshot,
+  Step,
+} from "./types";
 
 /** What one panel looks at: an agent, and maybe one older chat of it. */
 export type View = Owner & { agent: AgentId; session: string | null };
@@ -114,6 +122,19 @@ export function loadFinished({ tenantId, userId }: Owner): Promise<Finished> {
         WHERE r.kind = 'background' AND r.status = 'done' AND a.slug IS NOT NULL
           AND (r.session_id IS NULL OR r.session_id IN (SELECT id FROM sessions WHERE user_id = $1))
         ORDER BY r.ended_at DESC LIMIT 1`,
+      [userId],
+    );
+    return rows[0] ?? null;
+  });
+}
+
+/** The newest file of this user that came from an agent's work. */
+export function loadFiled({ tenantId, userId }: Owner): Promise<Filed> {
+  return asTenant(tenantId, async (db) => {
+    const { rows } = await db.query<NonNullable<Filed>>(
+      `SELECT a.slug AS agent, f.name, ${ms("f.created_at")} AS "savedAt" FROM vault_files f
+         JOIN runs r ON r.id = f.run_id JOIN agents a ON a.id = r.agent_id
+        WHERE f.user_id = $1 AND a.slug IS NOT NULL ORDER BY f.created_at DESC LIMIT 1`,
       [userId],
     );
     return rows[0] ?? null;
