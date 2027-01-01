@@ -12,6 +12,8 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agent_runtime.manager import Card, Days
+from agent_runtime.researcher import Question, Scope
+from agent_runtime.researcher.case import Start
 from agent_runtime.shared.run import PastStep, Run
 from psycopg.types.json import Jsonb
 
@@ -19,10 +21,11 @@ from database import Connection, Pool, as_tenant
 
 CHAT, CHAT_TEXT = 10, 2_000  # messages, and characters of each
 COMPANY = 4_000  # characters
+WORKS, WORK_TEXT = 8, 3_000  # background runs, and characters of each result
 OPEN, DONE, LOOKED_UP = 100, 60, 100  # cards
 
 RUN = """
-SELECT r.tenant_id, r.id, r.agent_id, r.session_id, r.task, r.created_at, v.role, v.role_config, v.apps, a.name,
+SELECT r.tenant_id, r.id, r.agent_id, r.session_id, r.kind, r.task, r.created_at, v.role, v.role_config, v.apps, a.name,
        coalesce((SELECT settings ->> 'timeZone' FROM company_settings), 'UTC') AS zone
   FROM runs r
   JOIN agents a ON a.tenant_id = r.tenant_id AND a.id = r.agent_id
@@ -37,9 +40,14 @@ WAITS = """
 SELECT s.title FROM approvals p JOIN runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
   JOIN run_steps s ON s.tenant_id = p.tenant_id AND s.run_id = p.run_id AND s.turn = p.turn AND s.place = p.place
  WHERE r.session_id = %s AND r.id <> %s AND p.status = 'waiting' ORDER BY p.asked_at"""
+WORK = """
+SELECT r.title, r.status, r.created_at, left(r.result, %s) AS result FROM runs r
+ WHERE r.agent_id = %s AND r.kind = 'background' ORDER BY r.created_at DESC LIMIT %s"""
 ABOUT = """
 SELECT left(f.content, %s) AS text FROM vault_files f JOIN sessions s ON s.tenant_id = f.tenant_id AND s.user_id = f.user_id
  WHERE s.id = %s AND f.name = 'company-info.md'"""
+# Work from a card has no chat, so nobody to take it from: then it is the file that was changed last
+ABOUT_ANY = "SELECT left(content, %s) AS text FROM vault_files WHERE name = 'company-info.md' ORDER BY updated_at DESC LIMIT 1"
 CARD = """
 SELECT c.title, c.status, c.status_reason, c.deadline, c.status_at, c.created_at, a.name AS owner, jsonb_array_length(c.done_when) AS points,
        (SELECT count(*) FROM jsonb_array_elements(c.done_when) d WHERE d ->> 'done' = 'true') AS checked
@@ -66,7 +74,8 @@ async def load_run(db: Connection, id: str) -> Run:
     session = run["session_id"]
     chat = await rows(EARLIER, CHAT_TEXT, session, run["created_at"], id, CHAT) if session else []
     waits = await rows(WAITS, session, id) if session else []
-    about = await rows(ABOUT, COMPANY, session) if session else []
+    about = await (rows(ABOUT, COMPANY, session) if session else rows(ABOUT_ANY, COMPANY))
+    work = await rows(WORK, WORK_TEXT, run["agent_id"], WORKS) if run["kind"] == "chat" else []
     asked, open_cards = run["created_at"], await rows(ON_BOARD, OPEN)
     done = await rows(LATELY_DONE, asked, zone.key, zone.key, DONE)
     states = Counter(state_of(card) for card in open_cards)
@@ -75,6 +84,8 @@ async def load_run(db: Connection, id: str) -> Run:
     return Run(
         run["tenant_id"], run["id"], run["agent_id"], run["role"], run["task"], steps,
         name=run["name"],
+        kind=run["kind"],
+        depth=run["role_config"].get("depth") or "neutral",
         model=run["role_config"].get("model") or "",
         wishes=run["role_config"].get("instructions") or "",
         apps=run["apps"],
@@ -84,6 +95,7 @@ async def load_run(db: Connection, id: str) -> Run:
         board=[line_of(card, zone) for card in reversed(open_cards)],
         done=[line_of(card, zone) for card in done],
         counts=counts,
+        work=[f"“{w['title']}”, asked {w['created_at'].astimezone(zone):%d %B, %H:%M}: {w['status']}\n{w['result']}".strip() for w in work],
         company=about[0]["text"] if about else "",
     )  # fmt: skip
 
@@ -145,4 +157,31 @@ class Whiteboard:
                    SELECT tenant_id, id, %s, 'created', title, %s FROM cards WHERE idempotency_key = %s
                    ON CONFLICT (tenant_id, idempotency_key) DO NOTHING""",
                 (run.agent_id, f"{key}:created", key),
+            )
+
+
+class CaseFile:
+    """Where the Researcher writes things down (db/0022_research.sql). Every row has a fixed key, so twice is once."""
+
+    def __init__(self, pool: Pool) -> None:
+        self.pool = pool
+
+    async def start(self, run: Run, start: Start) -> None:
+        async with as_tenant(self.pool, run.tenant_id) as db:
+            await db.execute("SELECT app.start_research(%s, %s, %s)", (run.id, start.title, start.task))
+
+    async def save_scope(self, run: Run, scope: Scope) -> None:
+        async with as_tenant(self.pool, run.tenant_id) as db:
+            await db.execute(
+                """INSERT INTO research (tenant_id, run_id, depth, goal, decision, kinds, assumptions)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (tenant_id, run_id) DO NOTHING""",
+                (run.tenant_id, run.id, run.depth, scope.goal, scope.decision, list(scope.kinds), scope.assumptions),
+            )
+
+    async def save_questions(self, run: Run, questions: list[Question]) -> None:
+        async with as_tenant(self.pool, run.tenant_id) as db, db.cursor() as cursor:
+            await cursor.executemany(
+                """INSERT INTO research_questions (tenant_id, run_id, id, track, question, why, important, waits_for)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (tenant_id, run_id, id) DO NOTHING""",
+                [(run.tenant_id, run.id, q.id, q.track, q.question, q.why, q.important, q.waits_for) for q in questions],
             )

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from agent_runtime.manager import Manager
+from agent_runtime.researcher import Researcher
 from agent_runtime.shared.brain import Brain
 from agent_runtime.shared.live import SILENT, Live
 from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, Place, Run, ToolResult
@@ -28,7 +29,7 @@ from dotenv import load_dotenv
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from context import Whiteboard
+from context import CaseFile, Whiteboard
 from database import Pool, make_pool
 from dispatcher import Dispatcher
 from live import Words
@@ -59,7 +60,11 @@ def make_team(pool: Pool) -> tuple[Agent, list[Coroutine[Any, Any, None]]]:
         return NotSetUp(missing), []
     policy = Policy(os.environ.get("POLICY_URL") or "http://127.0.0.1:8090", os.environ["POLICY_TOKEN"])
     brain = Brain(policy, os.environ["OPENAI_API_KEY"])
-    return Team({"Manager": Manager(policy, brain, Whiteboard(pool))}), [brain.keep_warm()]
+    agents: dict[str, Agent] = {
+        "Manager": Manager(policy, brain, Whiteboard(pool)),
+        "Researcher": Researcher(brain, CaseFile(pool)),
+    }
+    return Team(agents), [brain.keep_warm()]
 
 
 async def connect() -> Client:
