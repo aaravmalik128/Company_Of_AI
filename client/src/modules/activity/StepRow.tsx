@@ -142,14 +142,20 @@ function readable(input: unknown): string {
   return Object.entries(input)
     .filter(([, value]) => value !== "" && value !== null)
     .map(([name, value]) => {
-      const list =
-        Array.isArray(value) && value.every((v) => typeof v === "string");
-      const text = list
-        ? value.map((v) => `\n- ${v}`).join("")
+      const text = Array.isArray(value)
+        ? value.map((v) => `\n- ${oneLine(v)}`).join("")
         : typeof value === "string"
           ? value
           : JSON.stringify(value);
       return `${name.replaceAll("_", " ")}: ${text}`;
     })
     .join("\n");
+}
+
+/** { id: "A1", question: "Who ...?", waits: [] } as "A1 · Who ...?" */
+function oneLine(value: unknown): string {
+  if (typeof value !== "object" || value === null) return String(value);
+  return Object.values(value)
+    .filter((v) => typeof v === "string" && v)
+    .join(" · ");
 }
