@@ -26,7 +26,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 |---|---|---|
 | `client/` | TypeScript | Next.js app, 3D office (R3F), 2D team view, agent creator, inspector, mic + VAD |
 | `server/` | Rust | One Cargo workspace: `gateway`, `policy`, `sandbox` (thin tenant-aware controller over E2B: lease, pause, resume, kill, reap) |
-| `agent/agents/` | Python | One folder per agent (`manager/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = experiments, not in git. Start with its `README.md` |
+| `agent/agents/` | Python | One folder per agent (`manager/`, `researcher/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = experiments, not in git. Start with its `README.md` |
 | `agent/memory/` | Python | Shared memory code every agent imports: store, search, formation, dreaming, validator, skills (design: `docs/MEMORY.md`) |
 | `agent/voice/` | Python | The voice server: a call with an agent (LiveKit, Silero VAD, Sarvam STT and TTS; the agent's own model talks). Real work becomes a normal run. The browser listens for the names (`client/src/modules/voice/`). Start with its `README.md` |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
@@ -111,6 +111,7 @@ Fill this in as each part is scaffolded.
 - Live words: how a token gets from the model to the screen is in `infra/workers/README.md` ("Every word at once").
 - Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/shared/tools/README.md`. `agent/agents/test/search_live.py` costs money, ask first.
 - The Manager: `agent/agents/README.md`. Ask it something from the terminal: `cd infra/workers; uv run ask.py "..."` (real model). Whiteboard: `client/src/modules/board/`, the walk is `client/src/modules/office/boardWalk.ts`.
-- Its harness: `agent/agents/test/agent_harness/`. Build the policy server first (the command above). `queries.py` asks the real Manager through the real worker (about half a cent, ask first; `queries.py free` uses a scripted model), `routing.py` and `checking.py` test the decisions, `apps_live.py` calls all 42 Gmail and Notion tools (free). `cards.py` and `hands.py` do the work of a card: in tests only, no agent uses them yet. Never run two that use Notion at the same time: they see each other's boards.
+- The Researcher: `agent/agents/README.md`, plan and phases in `docs/Researcher_plan.md`. Contract `shared/research.schema.json`, tables `db/0022_research.sql`.
+- The Manager's harness: `agent/agents/test/agent_harness/`. Build the policy server first (the command above). `queries.py` asks the real Manager through the real worker (about half a cent, ask first; `queries.py free` uses a scripted model), `routing.py` and `checking.py` test the decisions, `apps_live.py` calls all 42 Gmail and Notion tools (free). `cards.py` and `hands.py` do the work of a card: in tests only, no agent uses them yet. Never run two that use Notion at the same time: they see each other's boards.
 - Rebuild the E2B template: `uv run --no-project --with e2b --with python-dotenv infra/e2b/template.py`
 
