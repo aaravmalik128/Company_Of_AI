@@ -13,9 +13,8 @@ says so (`first`). A wrong guess costs a few hundred tokens and no time.
 
 from __future__ import annotations
 
-import asyncio
 import json
-from collections.abc import Awaitable, Coroutine
+from collections.abc import Awaitable
 from dataclasses import replace
 from typing import Any
 from uuid import UUID
@@ -24,7 +23,7 @@ from pydantic import ValidationError
 
 from ..shared import loop
 from ..shared.brain import LOW, Brain, MayNotThink
-from ..shared.live import SILENT, Held, Live
+from ..shared.live import SILENT, Held, Live, quiet, stop
 from ..shared.run import Decision, MayNotGoOn, Place, Run, ToolCall, ToolFailed, ToolResult
 from ..shared.tools import Caller, Policy, usable
 from . import card as cards
@@ -149,16 +148,3 @@ class Manager:
         lost = [str((s.input or {}).get("title")) for s in steps if s.status != "done"]
         return cards.tell(saved, lost, missing)
 
-
-def quiet[T](work: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
-    """Starts it now. When it fails and nobody waits for it any more, that is no news."""
-    task = asyncio.create_task(work)
-    task.add_done_callback(lambda t: t.cancelled() or t.exception())
-    return task
-
-
-async def stop(*tasks: asyncio.Task[Any]) -> None:
-    """A model call that is cut off here stays counted with the most it could cost (server/policy/src/model.rs)."""
-    for task in tasks:
-        task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)
