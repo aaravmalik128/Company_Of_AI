@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT name, usd::float8 AS \"usd!\", reserved FROM usage WHERE id = $1 AND run_id = $2 AND kind = 'model' FOR UPDATE",
+  "query": "SELECT name, usd::float8 AS \"usd!\", reserved FROM usage WHERE id = $1 AND run_id IS NOT DISTINCT FROM $2 AND kind = 'model' FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -31,5 +31,5 @@
       false
     ]
   },
-  "hash": "4f6a2564792ebfd0a75102bd42113ff99de865f557f88b7ab7736e344a3fbce1"
+  "hash": "affeffbd8bf5b91998295132774c3edc40e405a3834ac742efc383e72036f71c"
 }
