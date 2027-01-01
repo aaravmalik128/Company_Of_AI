@@ -23,6 +23,7 @@ from .case import (
     SAVE_AUDIT,
     SAVE_CHALLENGE,
     SAVE_CHART,
+    SAVE_FILE,
     SAVE_QUESTIONS,
     SAVE_REPORT,
     SAVE_SCOPE,
@@ -32,6 +33,7 @@ from .case import (
     Cases,
     Challenge,
     Questions,
+    SaveFile,
     Scope,
     Start,
     Verdicts,
@@ -43,6 +45,8 @@ from .report import Audit, Report, lines_in
 ANSWER_TOKENS, START_TOKENS = 1_200, 2_000
 TITLE = 120
 OWN_WORDS = "In the founder's own words, which count more than the above:"
+LATER = "The research is still going on. When it is done, I save it in the Vault."
+KINDS = {"pdf": "a PDF", "docx": "a Word file", "md": "a Markdown file", "txt": "a text file"}
 SAME = 0.5  # two researches for one wish cost more than one that looks at two things
 
 
@@ -67,6 +71,11 @@ class Researcher:
             start = Start.model_validate(input)
             await self.cases.start(run, start)
             return ToolResult(f"Started: {start.title}")
+        if tool == SAVE_FILE:
+            name = await self.cases.save_file(run, SaveFile.model_validate(input).kind)
+            if not name:
+                raise ToolFailed("There is no research in this chat that I could save.")
+            return ToolResult(LATER if name == "later" else f"I saved it in the Vault as {name}.")
         if tool == SAVE_SCOPE:
             await self.cases.save_scope(run, Scope.model_validate(input))
             return ToolResult("Saved")
@@ -102,13 +111,19 @@ class Researcher:
     async def talk(self, run: Run, at: Caller, live: Live) -> tuple[str, list[ToolCall], str]:
         """The answer is started together with the decision, and shown only when the decision says so."""
         if used := tools_used(run):
+            if used[-1].tool == SAVE_FILE:
+                return "Told you about the file", [], used[-1].output or "I could not save the file. Please tell me again."
             return "Told you that it has started", [], started(run, used[-1].status == "done", used[-1].input or {})
         held = Held(live, "")
         answer = quiet(self.brain.think(at, prompts.talk(run), most_out=ANSWER_TOKENS, model=run.model, live=held))
         try:
             about = {"founder says": run.task, "earlier in this chat": run.chat[-6:], "researches until now": [w.split("\n")[0] for w in run.work]}
-            found = await self.brain.judge(at, about | prompts.going(run), [prompts.WAYS, *prompts.same(run)])
-            way = found["way"] or Choice("answer")
+            found = await self.brain.judge(at, about | prompts.going(run), [prompts.WAYS, prompts.FILES, *prompts.same(run)])
+            way, file = found["way"] or Choice("answer"), (found["file"] or Choice("none")).value
+            save_as = None if file == "none" else file
+            if way.value == "save" and save_as:
+                await stop(answer)
+                return "You want the research as a file", [ToolCall("Save the research as a file", SAVE_FILE, {"kind": save_as})], ""
             if way.value == "research":
                 await stop(answer)
                 # One wish, said with a pause in it, arrives as two messages. Then one research does both
@@ -118,7 +133,7 @@ class Researcher:
                 if ask := written["ask"].strip():  # a research about the wrong thing costs much more than a question
                     return "Something is not clear, so I ask before I start", [], ask
                 line = "This belongs to what you just asked, so I make one research of both" if joined else "This takes a research, so I start one"
-                return line, [start_call(written, run, joined)], ""
+                return line, [start_call(written, run, joined, save_as)], ""
             held.open()
             line = "I can answer this right away" if way.value == "answer" else "I need to know more first"
             return line, [], (await answer).text.strip()
@@ -126,18 +141,19 @@ class Researcher:
             await stop(answer)
 
 
-def start_call(written: dict[str, str], run: Run, joined: list[UUID]) -> ToolCall:
+def start_call(written: dict[str, str], run: Run, joined: list[UUID], save_as: str | None) -> ToolCall:
     """The founder's own words always go with it, so nothing that the model wrote wrong can replace them."""
     title = (" ".join(written["title"].split()) or run.task)[:TITLE]
     before = [run.going[id].partition(OWN_WORDS)[2].strip() or run.going[id] for id in joined]
     task = "\n\n".join(filter(None, [written["task"].strip(), OWN_WORDS, *before, run.task]))
-    start = Start(title=title, task=task, instead_of=joined)
+    start = Start(title=title, task=task, instead_of=joined, save_as=save_as)
     return ToolCall(f"Start a research: {title}", START, start.model_dump(mode="json"))
 
 
 def started(run: Run, worked: bool, start: dict[str, Any]) -> str:
     if not worked:
         return "I could not start the research. Please tell me again."
+    after = f" When it is done, I save it in the Vault as {KINDS[start['save_as']]}." if start.get("save_as") else ""
     if start.get("instead_of"):
-        return f"I put it together with what you asked just before: one research, “{start['title']}”, in {run.depth} mode. It runs in the background, so you can keep talking to me."
-    return f"I started on “{start['title']}” in {run.depth} mode. It runs in the background, so you can keep talking to me."
+        return f"I put it together with what you asked just before: one research, “{start['title']}”, in {run.depth} mode. It runs in the background, so you can keep talking to me.{after}"
+    return f"I started on “{start['title']}” in {run.depth} mode. It runs in the background, so you can keep talking to me.{after}"

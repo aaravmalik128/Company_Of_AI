@@ -47,7 +47,8 @@ SELECT s.title FROM approvals p JOIN runs r ON r.tenant_id = p.tenant_id AND r.i
 # Only of this chat: a new chat starts without the old ones. Work from a card has no chat, so it counts from when this one began
 WORK = """
 SELECT r.title, r.status, r.created_at,
-       left(r.result, CASE row_number() OVER (ORDER BY r.created_at DESC) WHEN 1 THEN %s ELSE %s END) AS result FROM runs r
+       left(r.result, CASE row_number() OVER (ORDER BY r.created_at DESC) WHEN 1 THEN %s ELSE %s END) AS result,
+       (SELECT string_agg(f.name, ', ') FROM vault_files f WHERE f.tenant_id = r.tenant_id AND f.run_id = r.id) AS files FROM runs r
  WHERE r.agent_id = %s AND r.kind = 'background' AND (r.session_id = %s OR r.session_id IS NULL
    AND (r.ended_at IS NULL OR r.created_at >= (SELECT min(created_at) FROM runs WHERE session_id = %s)))
  ORDER BY r.created_at DESC LIMIT %s"""
@@ -107,7 +108,7 @@ async def load_run(db: Connection, id: str) -> Run:
         board=[line_of(card, zone) for card in reversed(open_cards)],
         done=[line_of(card, zone) for card in done],
         counts=counts,
-        work=[f"“{w['title']}”, asked {w['created_at'].astimezone(zone):%d %B, %H:%M}: {w['status']}\n{w['result']}".strip() for w in work],
+        work=[f"“{w['title']}”, asked {w['created_at'].astimezone(zone):%d %B, %H:%M}: {w['status']}{f", saved in the Vault as {w['files']}" if w['files'] else ''}\n{w['result']}".strip() for w in work],
         going={w["id"]: f"{w['title']}\n{w['task']}" for w in going},
         company=about[0]["text"] if about else "",
     )  # fmt: skip
@@ -181,7 +182,12 @@ class CaseFile:
 
     async def start(self, run: Run, start: Start) -> None:
         async with as_tenant(self.pool, run.tenant_id) as db:
-            await db.execute("SELECT app.start_research(%s, %s, %s, %s)", (run.id, start.title, start.task, start.instead_of))
+            await db.execute("SELECT app.start_research(%s, %s, %s, %s, %s)", (run.id, start.title, start.task, start.instead_of, start.save_as))
+
+    async def save_file(self, run: Run, kind: str) -> str | None:
+        async with as_tenant(self.pool, run.tenant_id) as db:
+            row = await (await db.execute("SELECT app.save_research(%s, %s) AS name", (run.id, kind))).fetchone()
+        return row["name"] if row else None
 
     async def save_scope(self, run: Run, scope: Scope) -> None:
         async with as_tenant(self.pool, run.tenant_id) as db:

@@ -21,12 +21,14 @@ from ..shared.tools.policy import Page
 START, SAVE_SCOPE, SAVE_QUESTIONS = "start_research", "save_scope", "save_questions"
 SAVE_VERDICTS, SAVE_REPORT, SAVE_AUDIT = "save_verdicts", "save_report", "save_audit"
 SAVE_CHALLENGE, SAVE_CHART = "save_challenge", "save_chart"
+SAVE_FILE = "save_file"
 AT_ONCE = 3  # questions that are looked at together
 LONGEST = 1_000  # characters of a question
 
 # Days after which a page from an earlier research is opened again. A start, until we have measured it
 PRICES_DAYS, OTHER_DAYS, PATENT_DAYS, PAPER_DAYS = 7, 30, 90, 36_500
 
+FileKind = Literal["pdf", "docx", "md", "txt"]
 Kind = Literal["pricing", "website", "patents", "legal", "comparison", "general"]
 TEXT: dict[str, Any] = {"type": "string"}
 TEXTS: dict[str, Any] = {"type": "array", "items": TEXT}
@@ -36,6 +38,13 @@ class Start(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     task: str = Field(min_length=1)
     instead_of: list[UUID] = []  # researches of this chat that are stopped, because this one does their work too
+    save_as: FileKind | None = None  # the founder wants it as a file in the Vault
+
+
+class SaveFile(BaseModel):
+    """The newest research of this chat, as a file in the Vault."""
+
+    kind: FileKind
 
 
 class Scope(BaseModel):
@@ -137,6 +146,7 @@ class Cases(Protocol):
     """Where the case file is kept: infra/workers/context.py. Doing any of these twice changes nothing."""
 
     async def start(self, run: Run, start: Start) -> None: ...
+    async def save_file(self, run: Run, kind: str) -> str | None: ...  # its name, "later" when the research still goes on, None without one
     async def save_scope(self, run: Run, scope: Scope) -> None: ...
     async def save_questions(self, run: Run, questions: list[Question]) -> None: ...
     async def page(self, run: Run, id: UUID) -> PageRead | None: ...
