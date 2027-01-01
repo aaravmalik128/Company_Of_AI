@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-company.local/shared/research.schema.json",
+  "title": "The case file of a research (db/0022_research.sql)",
+  "description": "What the Researcher writes down while it works, as the input of its own tools save_scope and save_questions. Python: agent/agents/researcher/case.py",
+  "$defs": {
+    "Depth": { "enum": ["neutral", "deep"], "description": "Chosen on the Researcher's page (agent-settings.schema.json). neutral is the default. A run keeps the one it started with" },
+    "Kind": { "enum": ["pricing", "website", "patents", "comparison", "general"] },
+    "Scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["goal", "decision", "assumptions", "kinds", "single"],
+      "properties": {
+        "goal": { "type": "string", "description": "What the founder will know at the end" },
+        "decision": { "type": "string", "description": "What they decide with it. Empty: they did not say" },
+        "assumptions": { "type": "array", "items": { "type": "string" }, "description": "What was not said and is taken as true" },
+        "kinds": { "type": "array", "items": { "$ref": "#/$defs/Kind" }, "minItems": 1 },
+        "single": { "type": "boolean", "description": "It is one question, so nothing has to be split" }
+      }
+    },
+    "Question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "track", "question", "why", "important", "waits_for"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z]+[0-9]+$", "description": "A1, A2, B1: the letter is the track" },
+        "track": { "type": "string" },
+        "question": { "type": "string" },
+        "why": { "type": "string", "description": "What the founder can't decide without it" },
+        "important": { "type": "boolean" },
+        "waits_for": { "type": "array", "items": { "type": "string" }, "description": "Ids that have to be answered first. Never a circle" }
+      }
+    },
+    "StartResearch": {
+      "type": "object",
+      "description": "Input of start_research: the Researcher starts a run in the background and stays free to talk",
+      "additionalProperties": false,
+      "required": ["title", "task"],
+      "properties": { "title": { "type": "string" }, "task": { "type": "string", "description": "Complete without the chat" } }
+    }
+  }
+}
