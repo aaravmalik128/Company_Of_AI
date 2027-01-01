@@ -78,7 +78,9 @@ export function LiveBadge() {
             <button
               type="button"
               title={`See the chat of ${who.name}`}
-              onClick={() => openChat(who.id)}
+              onClick={() =>
+                openChat(who.id, talk ? null : shown?.run.sessionId)
+              }
               className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-b-3xl px-5 pt-2 pb-3 outline-none focus-visible:ring-2 focus-visible:ring-neutral-500"
             >
               <span className="max-w-full truncate text-xs text-neutral-400">

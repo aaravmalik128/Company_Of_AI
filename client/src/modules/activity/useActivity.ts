@@ -1,5 +1,5 @@
 // One agent's work, live. The browser connects again by itself after a lost connection.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentId } from "@/modules/office/agents";
 import {
   EMPTY,
@@ -31,6 +31,7 @@ const NOTHING: Activity = {
 export function useActivity(agent: AgentId, session: string | null) {
   const [activity, setActivity] = useState(NOTHING);
   const [again, setAgain] = useState(0);
+  const shown = useRef(agent);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `again` asks for a new snapshot
   useEffect(() => {
@@ -42,8 +43,14 @@ export function useActivity(agent: AgentId, session: string | null) {
     const hear = (name: string, use: (data: unknown) => void) =>
       events.addEventListener(name, (e) => use(JSON.parse(e.data)));
 
-    // Never the last agent's work under this agent's name
-    change(({ atWork }) => ({ ...NOTHING, atWork }));
+    // Never the last agent's work under this agent's name. The list of chats stays while another chat loads
+    const same = shown.current === agent;
+    shown.current = agent;
+    change(({ atWork, sessions }) => ({
+      ...NOTHING,
+      atWork,
+      sessions: same ? sessions : [],
+    }));
     hear("snapshot", (data) => {
       const found = Snapshot.parse(data);
       const { sessions, agents } = found;

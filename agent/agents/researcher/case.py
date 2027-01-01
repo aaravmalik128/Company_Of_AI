@@ -163,7 +163,7 @@ def shape(**fields: dict[str, Any]) -> dict[str, Any]:
     return {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
 
 
-START_SHAPE = shape(title=TEXT, task=TEXT)
+START_SHAPE = shape(ask=TEXT, title=TEXT, task=TEXT)
 SCOPE_SHAPE = shape(goal=TEXT, decision=TEXT, assumptions=TEXTS)
 QUESTION = shape(id=TEXT, question=TEXT, why=TEXT, important={"type": "boolean"}, waits_for=TEXTS, part=TEXT)
 TRACKS_SHAPE = shape(tracks={"type": "array", "items": shape(name=TEXT, questions={"type": "array", "items": QUESTION})})

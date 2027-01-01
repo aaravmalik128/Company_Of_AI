@@ -2,7 +2,13 @@
 
 // The side panel: everything one agent does, live, and a box to write or speak to it. Config opens the agent's
 // settings over it. It slides over the page: the office never changes size.
-import { MessageCircle, SlidersHorizontal, SquarePen, X } from "lucide-react";
+import {
+  Loader2,
+  MessageCircle,
+  SlidersHorizontal,
+  SquarePen,
+  X,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AgentSheet } from "@/modules/agent/AgentSheet";
@@ -109,12 +115,21 @@ function Content() {
     else if (!story.runs.length) reload();
   };
 
+  // From the click on New until the new chat is on screen: as long as the open chat is still the one from before
+  const openChat = sessions.find((s) => s.open)?.id ?? "none";
+  const [before, setBefore] = useState<string | null>(null);
+  const starting = before === openChat;
+
   const newChat = async () => {
+    setBefore(openChat);
     const res = await fetch("/api/sessions", {
       method: "POST",
       body: JSON.stringify({ agent }),
     }).catch(() => null);
-    if (!res?.ok) return toast.error("Couldn't start a new chat. Try again.");
+    if (!res?.ok) {
+      setBefore(null);
+      return toast.error("Couldn't start a new chat. Try again.");
+    }
     look(agent);
     reload();
   };
@@ -178,10 +193,16 @@ function Content() {
               type="button"
               aria-label="New chat"
               title="New chat"
+              disabled={starting}
+              aria-busy={starting}
               onClick={newChat}
-              className={`${ROW_BUTTON} border border-neutral-300 bg-white text-neutral-900 hover:bg-neutral-100`}
+              className={`${ROW_BUTTON} border border-neutral-300 bg-white text-neutral-900 hover:bg-neutral-100 disabled:cursor-default`}
             >
-              <SquarePen className="size-3.5" aria-hidden="true" />
+              {starting ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <SquarePen className="size-3.5" aria-hidden="true" />
+              )}
               New
             </button>
           )}

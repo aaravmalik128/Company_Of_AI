@@ -171,7 +171,7 @@ class Desk:
         news = []
         for job in self.jobs:
             if job.status in ("done", "failed"):
-                news.append((f"end:{job.id}", f'"{job.task[:120]}" has ended. Tell them the answer itself, for everything they asked, or what failed and why.'))
+                news.append((f"end:{job.id}", f'"{job.task[:120]}" has ended. Tell them the answer itself, for everything they asked, or what failed and why. If it asks them something, ask exactly that.'))
             news += [
                 (ask["id"], f"This needs their Accept or Reject on the screen: {ask['title']}. Say what it is and to whom.")
                 for ask in job.asks

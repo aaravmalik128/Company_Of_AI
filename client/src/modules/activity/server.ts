@@ -29,13 +29,16 @@ const STEP = `s.run_id AS "runId", s.turn, s.place, s.kind, s.title, s.tool, s.s
      FROM approvals p WHERE p.run_id = s.run_id AND p.turn = s.turn AND p.place = s.place
     ORDER BY p.asked_at DESC LIMIT 1) AS approval`;
 
-// $1 agent, $2 user, $3 an older chat or null. Without one: the open chat, all background work, and
-// whatever is still going in an older chat. Chats of other people in the company stay theirs.
+// $1 agent, $2 user, $3 an older chat or null. Without one: the open chat. Work belongs to the chat it was asked in, also in
+// the background. Work from a card has no chat, so it is shown in the one that was open when it began (or the first), and in the open one
+// while it goes on. Chats of other people in the company stay theirs.
 const IN_VIEW = `r.agent_id = (SELECT id FROM agents WHERE slug = $1)
-  AND (r.session_id IS NULL OR r.session_id IN (SELECT id FROM sessions WHERE user_id = $2))
-  AND CASE WHEN $3::uuid IS NOT NULL THEN r.session_id = $3
-      ELSE r.kind = 'background' OR r.ended_at IS NULL
-        OR r.session_id IN (SELECT id FROM sessions WHERE closed_at IS NULL) END`;
+  AND CASE WHEN r.session_id IS NOT NULL
+      THEN r.session_id IN (SELECT id FROM sessions WHERE user_id = $2 AND (id = $3 OR $3::uuid IS NULL AND closed_at IS NULL))
+      ELSE $3::uuid IS NULL AND r.ended_at IS NULL
+        OR $3::uuid IS NOT DISTINCT FROM (SELECT CASE WHEN s.closed_at IS NOT NULL THEN s.id END FROM sessions s
+             WHERE s.agent_id = r.agent_id AND s.user_id = $2
+             ORDER BY s.created_at > r.created_at, abs(extract(epoch FROM s.created_at - r.created_at)) LIMIT 1) END`;
 
 const params = (view: View) => [view.agent, view.userId, view.session];
 

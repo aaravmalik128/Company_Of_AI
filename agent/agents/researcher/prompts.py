@@ -15,7 +15,7 @@ from .report import Bad, Line, Report, lines_in
 # ---------------------------------------------------------------- talking
 
 WAYS = choice("way", "What should the researcher do with what the founder just said?", {
-    "research": "Something has to be found out, compared, checked or tested outside of this chat: on the web, in patents, papers, on a website or in numbers. Also when the founder agrees to a research that was just offered, or adds to one that has just started.",
+    "research": "Something has to be found out, compared, checked or tested outside of this chat: on the web, in patents, papers, on a website or in numbers. Also when the founder agrees to a research that was just offered, or adds to one that has just started, or answers what you asked them before a research.",
     "answer": "It can be answered right now: small talk, what the researcher can do, how far a research is, what was planned or found, or a question about what was said.",
     "unclear": "The founder wants a research, but it does not say about what, and the chat does not say it either.",
 })  # fmt: skip
@@ -35,8 +35,10 @@ ANSWER = "Answer now, as long as the question needs. Only when you can't tell wh
 START = """You are the researcher of a startup. Write down the research the founder asks for, for a colleague who can't see the chat.
 - title: at most six words, what it is about.
 - task: everything the founder said about it, with all names, places, numbers and wishes, complete without the chat. Keep their meaning. Add no wishes, no parts and no facts of your own.
-- Names: exactly those of the founder's message. It was often spoken, so a name can be unknown to you or written in another script, the way it sounds. Write it as it sounds in Latin letters. Never put another name in its place, also not one from EARLIER that you know better.
-- EARLIER only explains words that point back to it, such as "do it" or "the second one"."""
+- EARLIER helps you to understand the founder, such as what "it" or "the second one" is. But a name in the new message is a new name, also when EARLIER is about something similar. Never put a name from EARLIER in its place.
+- The message was often spoken, so a name can be misheard or written in another script, the way it sounds. Take it when you are sure which one is meant.
+- ask: empty when everything is clear. When you don't know a name, can't make it out, or it could be two different ones, or when it is not clear what has to be found out, don't guess: ask the founder here, in one short question in their language, with the name as you heard it. Nothing starts until they answer.
+- Ask only for what would send the research to the wrong thing. Details can stay open. What they already answered in EARLIER counts, as they said it: never ask it again."""
 
 JOIN = """
 - A RESEARCH THAT HAS JUST STARTED is stopped, and yours takes its place. So the task holds everything that was asked there and everything the founder says now, as one piece of work. Leave nothing out. Where they contradict each other, the newest counts."""
@@ -127,15 +129,9 @@ def same(run: Run) -> list[dict[str, Any]]:
     ]  # fmt: skip
 
 
-POINTS_BACK = {"type": "predicate", "name": "points_back", "instructions": "Can what the founder says only be understood with what was said earlier in this chat? "
-    "Yes when they agree to something, or say words like 'it', 'them too' or 'the second one' for something said before. "
-    "No when the message says itself what it is about, even if a name in it is unknown, misspelled or in another script."}  # fmt: skip
-
-
-def start(run: Run, joined: list[UUID], points_back: bool) -> list[tuple[str, str]]:
+def start(run: Run, joined: list[UUID]) -> list[tuple[str, str]]:
     before = "".join(f"\n\nA RESEARCH THAT HAS JUST STARTED:\n{run.going[id]}" for id in joined)
-    chat = earlier(run) if points_back else ""
-    return [("system", START + (JOIN if joined else "")), ("user", f"{chat}{before}\n\nFounder: {run.task}".strip())]
+    return [("system", START + (JOIN if joined else "")), ("user", f"{earlier(run)}{before}\n\nFounder: {run.task}")]
 
 
 def scope(run: Run) -> list[tuple[str, str]]:

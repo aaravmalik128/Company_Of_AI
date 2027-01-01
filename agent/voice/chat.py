@@ -63,7 +63,7 @@ SELECT r.id, CASE r.kind WHEN 'chat' THEN r.task ELSE r.title END AS task, r.sta
                    FROM approvals p JOIN run_steps s ON s.run_id = p.run_id AND s.turn = p.turn AND s.place = p.place
                   WHERE p.run_id = r.id AND p.status = 'waiting'), '[]') AS asks
   FROM runs r JOIN sessions c ON c.tenant_id = r.tenant_id AND c.id = r.session_id
- WHERE r.agent_id = %s AND c.user_id = %s AND r.idempotency_key NOT LIKE 'talk:%%'
+ WHERE r.agent_id = %s AND c.user_id = %s AND c.closed_at IS NULL AND r.idempotency_key NOT LIKE 'talk:%%'
    AND NOT EXISTS (SELECT FROM runs b WHERE b.tenant_id = r.tenant_id AND b.idempotency_key = 'research:' || r.id)
    AND (r.ended_at IS NULL OR r.ended_at >= %s)
  ORDER BY r.created_at LIMIT 30"""

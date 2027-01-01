@@ -44,10 +44,13 @@ WAITS = """
 SELECT s.title FROM approvals p JOIN runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
   JOIN run_steps s ON s.tenant_id = p.tenant_id AND s.run_id = p.run_id AND s.turn = p.turn AND s.place = p.place
  WHERE r.session_id = %s AND r.id <> %s AND p.status = 'waiting' ORDER BY p.asked_at"""
+# Only of this chat: a new chat starts without the old ones. Work from a card has no chat, so it counts from when this one began
 WORK = """
 SELECT r.title, r.status, r.created_at,
        left(r.result, CASE row_number() OVER (ORDER BY r.created_at DESC) WHEN 1 THEN %s ELSE %s END) AS result FROM runs r
- WHERE r.agent_id = %s AND r.kind = 'background' ORDER BY r.created_at DESC LIMIT %s"""
+ WHERE r.agent_id = %s AND r.kind = 'background' AND (r.session_id = %s OR r.session_id IS NULL
+   AND (r.ended_at IS NULL OR r.created_at >= (SELECT min(created_at) FROM runs WHERE session_id = %s)))
+ ORDER BY r.created_at DESC LIMIT %s"""
 GOING_ON = """
 SELECT id, title, task FROM runs
  WHERE session_id = %s AND agent_id = %s AND kind = 'background' AND ended_at IS NULL AND stop_requested_at IS NULL AND created_at > %s ORDER BY created_at"""
@@ -83,7 +86,7 @@ async def load_run(db: Connection, id: str) -> Run:
     chat = await rows(EARLIER, CHAT_TEXT, session, run["created_at"], id, CHAT) if session else []
     waits = await rows(WAITS, session, id) if session else []
     about = await (rows(ABOUT, COMPANY, session) if session else rows(ABOUT_ANY, COMPANY))
-    work = await rows(WORK, LAST_WORK, WORK_TEXT, run["agent_id"], WORKS) if run["kind"] == "chat" else []
+    work = await rows(WORK, LAST_WORK, WORK_TEXT, run["agent_id"], session, session, WORKS) if run["kind"] == "chat" else []
     going = await rows(GOING_ON, session, run["agent_id"], run["created_at"] - GOING) if run["kind"] == "chat" and session else []
     asked, open_cards = run["created_at"], await rows(ON_BOARD, OPEN)
     done = await rows(LATELY_DONE, asked, zone.key, zone.key, DONE)

@@ -1,6 +1,6 @@
 """The Researcher. Two kinds of runs, and both are this class:
 
-chat        what the founder says. It answers, asks back, or calls start_research. That only starts a run in the
+chat        what the founder says. It answers, asks back when something is not clear, or calls start_research. That only starts a run in the
             background, so it is free to talk again after a few seconds
 background  one research, from the chat or from a card on the whiteboard: graph.py
 
@@ -42,7 +42,6 @@ from .report import Audit, Report, lines_in
 
 ANSWER_TOKENS, START_TOKENS = 1_200, 2_000
 TITLE = 120
-POINTS_BACK = 0.3  # low, because without the chat "yes, do it" means nothing
 OWN_WORDS = "In the founder's own words, which count more than the above:"
 SAME = 0.5  # two researches for one wish cost more than one that looks at two things
 
@@ -108,18 +107,18 @@ class Researcher:
         answer = quiet(self.brain.think(at, prompts.talk(run), most_out=ANSWER_TOKENS, model=run.model, live=held))
         try:
             about = {"founder says": run.task, "earlier in this chat": run.chat[-6:], "researches until now": [w.split("\n")[0] for w in run.work]}
-            found = await self.brain.judge(at, about | prompts.going(run), [prompts.WAYS, prompts.POINTS_BACK, *prompts.same(run)])
+            found = await self.brain.judge(at, about | prompts.going(run), [prompts.WAYS, *prompts.same(run)])
             way = found["way"] or Choice("answer")
             if way.value == "research":
                 await stop(answer)
                 # One wish, said with a pause in it, arrives as two messages. Then one research does both
                 joined = [id for n, id in enumerate(run.going, 1) if (found[f"same_{n}"] or 0.0) >= SAME]
-                # Without need the writer does not see the chat: it took names from there for those it did not know
-                back = found["points_back"]
-                asks = prompts.start(run, joined, back is None or back >= POINTS_BACK)
-                reply = await self.brain.think(at, asks, schema=START_SHAPE, most_out=START_TOKENS, model=run.model, effort=LOW, live=live)
+                reply = await self.brain.think(at, prompts.start(run, joined), schema=START_SHAPE, most_out=START_TOKENS, model=run.model, effort=LOW, live=live)
+                written = json.loads(reply.text)
+                if ask := written["ask"].strip():  # a research about the wrong thing costs much more than a question
+                    return "Something is not clear, so I ask before I start", [], ask
                 line = "This belongs to what you just asked, so I make one research of both" if joined else "This takes a research, so I start one"
-                return line, [start_call(json.loads(reply.text), run, joined)], ""
+                return line, [start_call(written, run, joined)], ""
             held.open()
             line = "I can answer this right away" if way.value == "answer" else "I need to know more first"
             return line, [], (await answer).text.strip()
