@@ -2,6 +2,7 @@
 import {
   cleanName,
   INSTRUCTIONS_MAX,
+  isDepth,
   isModel,
   isVoice,
 } from "@/modules/agent/options";
@@ -22,18 +23,19 @@ export async function PUT(request: Request) {
   const body = await request.json().catch(() => null);
   const id = AGENTS.find((a) => a.id === body?.id)?.id;
   const name = cleanName(body?.name);
-  const { voice, model, instructions } = body ?? {};
+  const { voice, model, instructions, depth } = body ?? {};
   if (
     !id ||
     !name ||
     !isVoice(voice) ||
     !isModel(model) ||
+    !isDepth(depth) ||
     typeof instructions !== "string" ||
     instructions.length > INSTRUCTIONS_MAX
   )
     return new Response("invalid agent settings", { status: 400 });
 
-  await saveAgent(me, id, { name, voice, model, instructions });
+  await saveAgent(me, id, { name, voice, model, instructions, depth });
   return new Response(null, { status: 204 });
 }
 
