@@ -1,9 +1,10 @@
-// Reads the text of a PDF, Word, text or Markdown file inside the browser. The file itself is never uploaded.
+// Reads the text of a PDF, Word, CSV, text or Markdown file inside the browser. The file itself is never uploaded.
+import { csvText } from "./csv";
 import { readDocx } from "./docx";
 import { MAX_CHARS, MAX_MB } from "./limits";
 import { readPdf } from "./pdf";
 
-const NOT_OURS = "This isn't a PDF, DOCX, TXT or MD file.";
+const NOT_OURS = "This isn't a PDF, DOCX, CSV, TXT or MD file.";
 
 export type Progress = {
   /** pages (or pictures) that are done, and how many there are */
@@ -42,7 +43,8 @@ export async function readDocument(
     throw new ReadError(`This file is over ${MAX_MB} MB.`);
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const { text, unread } = await readBytes(bytes, reading);
+  const csv = /\.csv$/i.test(file.name) || file.type === "text/csv";
+  const { text, unread } = await readBytes(bytes, reading, csv);
   reading.signal.throwIfAborted();
 
   const clean = tidy(text);
@@ -56,7 +58,11 @@ export async function readDocument(
 }
 
 /** What a file really is decides how it is read, not its name. */
-function readBytes(bytes: Uint8Array<ArrayBuffer>, reading: Reading) {
+function readBytes(
+  bytes: Uint8Array<ArrayBuffer>,
+  reading: Reading,
+  csv: boolean,
+) {
   const start = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
   if (start.includes("%PDF-")) return readPdf(bytes, reading);
   if (start.startsWith("PK")) return readDocx(bytes, reading);
@@ -66,7 +72,8 @@ function readBytes(bytes: Uint8Array<ArrayBuffer>, reading: Reading) {
     );
   if (/^(.PNG|\xFF\xD8\xFF|GIF8|RIFF)/.test(start))
     throw new ReadError(NOT_OURS);
-  return { text: decodeText(bytes), unread: [] };
+  const text = decodeText(bytes);
+  return { text: csv ? csvText(text) : text, unread: [] };
 }
 
 /** Text files come in several encodings, and old Windows ones do not say which. */
