@@ -102,6 +102,10 @@ class MayNotGoOn(Exception):
     """server/policy said no before a model call: paused, laid off, or no money left. The run ends with this reason."""
 
 
+class NoInternet(Exception):
+    """The model can't be reached. Work in the background waits until it is back (infra/workers/workflow.py)."""
+
+
 class Agent(Protocol):
     async def decide(self, run: Run, live: Live = SILENT) -> Decision:
         """live: shows the founder the thoughts and words while they come. Every model call in here goes through agent_runtime.shared.brain, which asks policy first. Raise MayNotGoOn when it
