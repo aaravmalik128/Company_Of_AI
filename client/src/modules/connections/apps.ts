@@ -46,25 +46,25 @@ export const APPS: App[] = [
   {
     slug: "google_search_console",
     name: "Search Console",
-    about: "Google searches, for the Researcher",
+    about: "Google searches",
     only: "Researcher",
   },
   {
     slug: "google_analytics",
     name: "Google Analytics",
-    about: "Website visitors, for the Researcher",
+    about: "Website visitors",
     only: "Researcher",
   },
   {
     slug: "reddit",
     name: "Reddit",
-    about: "What people say, for the Researcher",
+    about: "What people say",
     only: "Researcher",
   },
   {
     slug: "youtube",
     name: "YouTube",
-    about: "Videos and comments, for the Researcher",
+    about: "Videos and comments",
     only: "Researcher",
   },
 ];
