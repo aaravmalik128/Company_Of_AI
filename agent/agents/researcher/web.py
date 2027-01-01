@@ -42,6 +42,7 @@ class Read(BaseModel):
     url: str
     title: str
     questions: list[str]  # ids
+    about: list[str] = []  # the names that were chosen, when some of many were asked for
 
 
 async def search(policy: Policy, brain: Brain, run: Run, tool: str, asked: Search, at: Place) -> ToolResult:
@@ -68,7 +69,7 @@ async def read(policy: Policy, brain: Brain, cases: Cases, run: Run, asked: Read
     if not before:
         gone = [f"{day:%d %B %Y}: {f.fact}" for f, day in await cases.facts_before(run, asked.url) if is_gone(f.fact, f.quote, page.text)]
     title = page.title or asked.title
-    facts = await extract(brain, caller, run, title, page, questions)
+    facts = await extract(brain, caller, run, title, page, questions, asked.about)
     done = PageRead(id=at.call_id, url=asked.url, title=title, published=page.date or "", text=page.text, facts=facts, opened_at=before.at if before else None, gone=gone)
     done.copy_of = await cases.save_page(run, done)
     spent = caller.spent
@@ -76,12 +77,12 @@ async def read(policy: Policy, brain: Brain, cases: Cases, run: Run, asked: Read
     return ToolResult(result.output, result.links, spent.tokens_in, spent.tokens_out, spent.tokens_thinking, spent.usd)
 
 
-async def extract(brain: Brain, at: Caller, run: Run, title: str, page: Page, questions: list[Question]) -> list[Fact]:
+async def extract(brain: Brain, at: Caller, run: Run, title: str, page: Page, questions: list[Question], about: list[str]) -> list[Fact]:
     """The model takes the facts out, and code checks each one."""
     shape = facts_shape([q.id for q in questions])
     text = patents.shown(page.url, page.text, [f"{q.question} {q.part}" for q in questions]) if patents.is_patent(page.url) else page.text
     try:
-        reply = await brain.think(at, prompts.facts(run, title, page.url, text, questions), schema=shape, most_out=FACT_TOKENS, model=run.model)
+        reply = await brain.think(at, prompts.facts(run, title, page.url, text, questions, about), schema=shape, most_out=FACT_TOKENS, model=run.model)
     except MayNotThink as why:
         raise ToolFailed(f"FAILED: {why}") from why
     try:

@@ -133,6 +133,7 @@ class Verdicts(BaseModel):
     facts: int  # how many there were in all after this round
     verdicts: list[Verdict]
     new: list[Question] = []  # what nobody thought of before
+    chosen: list[str] = []  # some of many were asked for, such as five companies: the ones this research is about
 
 
 class Challenge(BaseModel):
@@ -208,7 +209,7 @@ def new_shape(ids: list[str]) -> dict[str, Any]:
 def verify_shape(ids: list[str]) -> dict[str, Any]:
     kinds = ["enough", "weak", "missing", "contradiction", "unknown"]
     verdict = shape(why=TEXT, verdict=one_of(kinds), look=TEXT, clash={"type": "array", "items": {"type": "integer"}})
-    return shape(verdicts=shape(**dict.fromkeys(ids, verdict)), new=new_shape(ids))
+    return shape(verdicts=shape(**dict.fromkeys(ids, verdict)), new=new_shape(ids), chosen=TEXTS)
 
 
 def one_of(values: list[str]) -> dict[str, Any]:

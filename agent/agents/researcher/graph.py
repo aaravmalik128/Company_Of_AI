@@ -86,6 +86,7 @@ class State(TypedDict, total=False):
     scope: Scope
     questions: list[Question]
     verdicts: dict[str, list[Verdict]]  # of each question, one per round
+    chosen: list[str]  # the names the research is about, when some of many were asked for
     rounds: int
     facts: int  # how many there were after the last round
     tried: dict[str, list[str]]  # id of a question -> what was searched for it, as "web: the words"
@@ -205,7 +206,7 @@ async def route(state: State, runtime: Runtime[Work]) -> State:
     proofs = await w.cases.proofs(w.run)
     trail = prompts.trail(await closest(w, proofs))
     reply = await w.brain.think(
-        w.at, prompts.route(w.run, state["scope"], batch, proofs, tried, last, trail),
+        w.at, prompts.route(w.run, state["scope"], batch, proofs, tried, last, trail, state.get("chosen", [])),
         schema=route_shape([q.id for q in batch]), most_out=ROUTE_TOKENS, model=w.run.model, effort=LOW, live=w.live,
     )  # fmt: skip
     written, wanted = json.loads(reply.text), []
@@ -236,16 +237,20 @@ async def collect(state: State, runtime: Runtime[Work]) -> State:
         return {"line": "Nothing new was found", "save": []}
     results = [f"[{n}] {hit}" for n, hit in enumerate(hits.values(), 1)]
     reply = await w.brain.think(
-        w.at, prompts.pick(w.run, batch, results), schema=pick_shape(ids), most_out=PICK_TOKENS, model=w.run.model, effort=LOW, live=w.live
+        w.at, prompts.pick(w.run, batch, results, state.get("chosen", [])), schema=pick_shape(ids), most_out=PICK_TOKENS, model=w.run.model, effort=LOW, live=w.live
     )
-    save = opening(json.loads(reply.text)["pages"], [(url, hit.split("\n")[0]) for url, hit in hits.items()], state["questions"], ids, opened)
+    chosen, closed = state.get("chosen", []), {id for id, all in state["verdicts"].items() if is_closed(all, w.run.depth)}
+    # before it is known which companies it is about, a list of a hundred would bring facts about all of them
+    still = [q.id for q in state["questions"] if q.id not in closed and (chosen or set(q.waits_for) <= closed)]
+    save = opening(json.loads(reply.text)["pages"], [(url, hit.split("\n")[0]) for url, hit in hits.items()], state["questions"], ids, opened, still, chosen)
     return {"line": f"Opens {count(len(save), 'page')}" if save else "No page fits", "save": save}
 
 
 def opening(
-    chosen: list[dict[str, Any]], results: list[tuple[str, str]], questions: list[Question], ids: list[str], opened: dict[str, list[str]]
+    chosen: list[dict[str, Any]], results: list[tuple[str, str]], questions: list[Question], ids: list[str], opened: dict[str, list[str]], still: list[str] = [], about: list[str] = [],  # noqa: B006, only read
 ) -> list[ToolCall]:
-    """One step per page. results: address and title, as they were numbered for the model."""
+    """One step per page. results: address and title, as they were numbered for the model. still: every question without an answer.
+    The page is open and paid, so what it says for the later ones is taken too."""
     parts = [q.id for q in questions if q.part]
     pages: dict[str, Read] = {}
     for p in chosen:
@@ -255,8 +260,10 @@ def opening(
         wanted = [id for id in ids if id in p["questions"]]
         if set(wanted) & set(parts):  # the table of parts needs this source held against every part, so it is read for all at once
             wanted += parts
+        if wanted:
+            wanted += still
         if new := [id for id in dict.fromkeys(wanted) if id not in opened.get(url, [])]:
-            page = pages.setdefault(url, Read(url=url, title=title, questions=[]))
+            page = pages.setdefault(url, Read(url=url, title=title, questions=[], about=about))
             page.questions += [id for id in new if id not in page.questions]
     return [ToolCall(f"Read {page.title or url}", READ, page.model_dump()) for url, page in list(pages.items())[:MOST]]
 
@@ -274,7 +281,7 @@ async def verify(state: State, runtime: Runtime[Work]) -> State:
     batch = [q for q in questions if q.id in state["batch"]]
     proofs = await w.cases.proofs(w.run)
     reply = await w.brain.think(
-        w.at, prompts.verify(w.run, state["scope"], questions, batch, proofs, state["tried"]),
+        w.at, prompts.verify(w.run, state["scope"], questions, batch, proofs, state["tried"], state.get("chosen", [])),
         schema=verify_shape([q.id for q in batch]), most_out=VERIFY_TOKENS, model=w.run.model, effort=LOW, live=w.live,
     )  # fmt: skip
     written = json.loads(reply.text)
@@ -284,7 +291,7 @@ async def verify(state: State, runtime: Runtime[Work]) -> State:
         verdicts, round = [v for v in verdicts if v.verdict == "enough"], 0
     # A round that brought no fact has taught us nothing, so there is nothing new to ask either. Without this it might never end
     new = added(questions, written["new"]) if len(proofs) > state["facts"] else []
-    found = Verdicts(round=round, facts=len(proofs), verdicts=verdicts, new=new)
+    found = Verdicts(round=round, facts=len(proofs), verdicts=verdicts, new=new, chosen=written["chosen"] or state.get("chosen", []))
     said = [f"{v.question}: {prompts.SAID[v.verdict]}" for v in verdicts] + ([count(len(new), "new question")] if new else [])
     return {"line": ", ".join(said) or "Earlier researches don't prove it yet", "save": [ToolCall("Save what is proven", SAVE_VERDICTS, found.model_dump())]}
 
@@ -337,7 +344,7 @@ async def write(state: State, runtime: Runtime[Work]) -> State:
     last = {id: all[-1] for id, all in state["verdicts"].items()}
     draft, bad = state.get("draft"), state.get("bad", [])
     reply = await w.brain.think(
-        w.at, prompts.write(w.run, state["scope"], state["questions"], last, await w.cases.proofs(w.run), draft, bad, state.get("chart")),
+        w.at, prompts.write(w.run, state["scope"], state["questions"], last, await w.cases.proofs(w.run), draft, bad, state.get("chart"), state.get("chosen", [])),
         schema=REPORT_SHAPE, most_out=WRITE_TOKENS, model=w.run.model, effort=LOW, live=w.live,
     )  # fmt: skip
     made = Report.model_validate(json.loads(reply.text))
@@ -447,7 +454,7 @@ def saved(run: Run) -> tuple[str, State]:
             state["questions"] = Questions.model_validate(s.input).questions
         elif s.tool == SAVE_VERDICTS:
             found = Verdicts.model_validate(s.input)
-            state["rounds"], state["facts"] = found.round, found.facts
+            state["rounds"], state["facts"], state["chosen"] = found.round, found.facts, found.chosen
             state["questions"] = state["questions"] + found.new
             for v in found.verdicts:
                 state["verdicts"].setdefault(v.question, []).append(v)
