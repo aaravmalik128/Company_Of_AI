@@ -18,7 +18,7 @@ export const Card = z.object({
     "blocked",
     "failed",
   ]),
-  /** why it is blocked, or why it failed */
+  /** why it is blocked or failed, or how far it is */
   reason: z.string().nullable(),
   /** the agent on it. null: it waits for one */
   owner: z.string().nullable(),

@@ -229,7 +229,13 @@ function CardRow({ card }: { card: Card }) {
           </span>
         </summary>
         <div className="space-y-4 border-t border-neutral-300 p-4 text-sm leading-relaxed">
-          {reason && <p className="wrap-anywhere text-red-700">{reason}</p>}
+          {reason && (
+            <p
+              className={`wrap-anywhere ${status === "in_progress" ? "" : "text-red-700"}`}
+            >
+              {reason}
+            </p>
+          )}
           <section>
             <h4 className="text-xs font-medium text-neutral-600">Goal</h4>
             <p className="mt-1 wrap-anywhere whitespace-pre-line">{goal}</p>

@@ -19,7 +19,7 @@
         "doneWhen": { "$ref": "#/$defs/DoneWhen" },
         "deadline": { "type": ["number", "null"], "description": "Milliseconds since 1970, like createdAt" },
         "status": { "$ref": "#/$defs/CardStatus" },
-        "reason": { "type": ["string", "null"] },
+        "reason": { "type": ["string", "null"], "description": "Why it is blocked or failed, or how far it is" },
         "owner": { "type": ["string", "null"], "description": "Name of the agent on it. null: it waits for one, and only a card that is ready can" },
         "forRole": { "type": "string", "description": "Which kind of agent fits. Can be empty" },
         "madeBy": { "type": ["string", "null"] },
