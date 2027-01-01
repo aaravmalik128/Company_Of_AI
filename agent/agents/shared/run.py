@@ -67,7 +67,9 @@ class Run:
     linked: dict[str, str] | None = None  # app -> connected or expired, looked up for every message. None: not known
     asked_at: datetime = datetime(2026, 1, 1, tzinfo=UTC)  # in the founder's time zone. Never "now": a step may be done again
     chat: list[str] = field(default_factory=list)  # what was said before in this chat, oldest first
-    board: list[str] = field(default_factory=list)  # the whiteboard, one line per card
+    board: list[str] = field(default_factory=list)  # the whiteboard, one line per open card
+    done: list[str] = field(default_factory=list)  # finished cards, which have left the whiteboard. The last one first
+    counts: list[str] = field(default_factory=list)  # how many were done and added per period, counted by the database
     company: str = ""  # what the founder told us about the company
 
 
