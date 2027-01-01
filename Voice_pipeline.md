@@ -64,6 +64,8 @@ You hear one person. The talker answers at once, says what the agent is doing ri
 - **It knows when you are done.** Half a second of silence ends your turn. If your last word is "and" or "लेकिन", it waits longer, because you are not done.
 - **You can interrupt it.** It pauses the moment you speak. A cough or a "haan" lets it go on from the same spot. Real words stop it, and it remembers only what you actually heard.
 - **It follows your language.** Say one sentence in Hindi and the next in English, and it answers in each. Your agent keeps its own voice in both.
+- **Only real words count.** A cough, a noise, or a "hmm" that nobody asked for gets no answer and keeps no call open. After a question of the agent, "haan" is your answer.
+- **It speaks up once.** After 6 quiet seconds with no work going on it says who it is and what it can do, or later in the call "Anything else?".
 - **It does not leave you in silence.** While work runs and nobody talks, it says about every 5 seconds which step it is on. When something is done, has failed or needs you, it tells you once it is quiet.
 - **It looks at you.** In the office the agent turns to you, nods and waves while you talk, and moves its hands while it answers.
 

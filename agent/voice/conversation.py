@@ -11,6 +11,8 @@ The whiteboard It says "let me look", the agent in the office walks there, and i
                The answer is prepared on the way.
 Saved          Work is a run like that of a written message. Everything else that was said is saved as it was heard (chat.py),
                with what was decided and looked up on the way, as the trace of the side panel (traces.py).
+Silence        After 6 s with no work going on it speaks up, once: who it is and what it can do, or later "Anything else?".
+               Only real words count. A cough, a "hmm" or a "haan" nobody asked for gets no answer and keeps no call open.
 The end        "Bye", 25 s of silence with no work going on, or 3 minutes without a word from the person.
 """
 
@@ -48,9 +50,30 @@ UPDATE_EVERY_S = 5
 WRITING_S = 1  # writing and speaking an update takes about this long, so it starts earlier and is heard on time
 NEWS_AFTER_S = 0.6
 BACK_AFTER_S = 12  # from the whiteboard, if the page never says so
+SPEAK_UP_S = 6  # of silence
 SILENT_S, ALONE_S = 25, 180  # then the call ends
+WORDS_BY_S = 5  # a sound that has brought no words by then is only noise
 REMEMBERED = 40  # messages
 HELLO = "Hey, I'm listening."
+CAN_DO = {
+    "Manager": "I can plan your work, give tasks to the team and tell you how far they are.",
+    "Researcher": "I can research companies, prices or patents for you.",
+    "Product manager": "I can help you decide what to build and in which order.",
+    "GTM": "I can help you find customers and decide what to say to them.",
+}
+ANYTHING_ELSE = {
+    "en-IN": "Anything else?",
+    "hi-IN": "और कुछ?",
+    "pa-IN": "ਹੋਰ ਕੁਝ?",
+    "ur-IN": "और कुछ?",
+    "gu-IN": "બીજું કંઈ?",
+    "te-IN": "ఇంకేమైనా?",
+    "ta-IN": "வேறு ஏதாவது?",
+    "bn-IN": "আর কিছু?",
+    "mr-IN": "आणखी काही?",
+    "kn-IN": "ಇನ್ನೇನಾದರೂ?",
+    "ml-IN": "വേറെ എന്തെങ്കിലും?",
+}
 NOTE = "[Note from the system, not from the user] "
 NEWS = NOTE + "Tell the user this news now, in one to three short sentences, only from the list of work: {what}"
 UPDATE = (
@@ -92,6 +115,7 @@ class Reply:
     asked_at: datetime | None = None
     news: list[str] = field(default_factory=list)
     is_update: bool = False
+    is_nudge: bool = False
     trace: Trace = field(default_factory=Trace)
 
 
@@ -128,11 +152,12 @@ class Conversation:
         self.knows_language = False
         self.messages: list[Message] = []
         self.greeted = self.leaving = False
+        self.has_spoken = self.spoke_up = False  # the person, in this call; the agent, in this silence
         self.current: Reply | None = None
         self.early: Reply | None = None
         self.looking: Look | None = None
         self.user_talking = False
-        self.quiet_since = self.last_word = clock()
+        self.quiet_since = self.last_word = self.sound_began = clock()
         self.last_update = ""
         self.hums: dict[str, bytes] = {}
         self.tasks: set[asyncio.Task[None]] = set()
@@ -181,12 +206,15 @@ class Conversation:
         match event["type"]:
             case "speech":
                 self.user_talking = True
-                self.last_word = self.clock()
+                self.sound_began = self.clock()
                 self.mouth.hold()
             case "resume":
                 self._drop_early()
-            case "text" if event["final"]:
-                self._prepare_early(event["text"])
+            case "text":
+                if not is_listening_noise(event["text"]):
+                    self._heard_words()
+                if event["final"]:
+                    self._prepare_early(event["text"])
             case "noise":
                 self.user_talking = False
                 self._drop_early()
@@ -194,6 +222,11 @@ class Conversation:
             case "turn":
                 self.user_talking = False
                 self._answer(event["text"], event["voice_ended"])
+
+    def _heard_words(self) -> None:
+        """Only this starts the silence again."""
+        self.quiet_since = self.last_word = self.clock()
+        self.spoke_up = False
 
     def _prepare_early(self, text: str) -> None:
         if self.early and self.early.question == text:
@@ -211,8 +244,7 @@ class Conversation:
         self.early = None
 
     def _answer(self, text: str, voice_ended: float) -> None:
-        busy = self.looking or (self.current and not self._just_asked(self.current.line))
-        if is_listening_noise(text) and busy:
+        if is_listening_noise(text) and not self._was_asked():
             self._drop_early()
             self._carry_on()
             return
@@ -224,7 +256,8 @@ class Conversation:
             self.early = self._think(text, extra=cut_off)
         reply, self.early = self.early, None
         self._keep("user", text)
-        self.last_word = self.clock()
+        self._heard_words()
+        self.has_spoken = True
         self.leaving = is_goodbye(text)
         reply.voice_ended = voice_ended
         reply.accepted, reply.asked_at = True, datetime.now(UTC)
@@ -278,17 +311,34 @@ class Conversation:
     async def _keep_informed(self) -> None:
         while True:
             await asyncio.sleep(0.2)
-            if self.current or self.early or self.looking or self.user_talking:
-                self.quiet_since = self.clock()
-                continue
             now = self.clock()
+            if self.looking or (self.current and not self.current.is_nudge):
+                self.quiet_since = now
+            if self.current or self.early or self.looking or (self.user_talking and now - self.sound_began < WORDS_BY_S):
+                continue
             quiet, alone = now - self.quiet_since, now - self.last_word
             if alone > ALONE_S or (quiet > SILENT_S and not self.desk.working()):
                 self.hang_up()
+            elif self.user_talking:  # a noise that goes on
+                continue
             elif quiet >= NEWS_AFTER_S and (self.desk.problems or self.desk.news()):
                 self._tell_news()
             elif quiet >= UPDATE_EVERY_S - WRITING_S and self.desk.working():
                 self._speak_up(UPDATE.format(before=self.last_update), [], is_update=True)
+            elif quiet >= SPEAK_UP_S and self.greeted and not self.spoke_up and not self.desk.open() and not self._was_asked():
+                self._nudge()
+
+    def _nudge(self) -> None:
+        """Fixed words, so no model is asked."""
+        self.spoke_up = True
+        agent = self.talker.agent
+        text = f"Hi, I'm {agent.name}. {CAN_DO.get(agent.role, f'I am your {agent.role}.')} What do you need?"
+        if self.has_spoken:
+            text = ANYTHING_ELSE.get(self.language, ANYTHING_ELSE["en-IN"])
+        reply = Reply("", is_nudge=True)
+        reply.task = self._spawn(self._say(reply, text))
+        self.current = reply
+        self.mouth.play(reply.line)
 
     def _tell_news(self) -> None:
         problems, self.desk.problems = self.desk.problems, []
@@ -310,6 +360,15 @@ class Conversation:
     @staticmethod
     def _just_asked(line: Line) -> bool:
         return line.almost_over() and bool(line.sentences) and line.sentences[-1].text.endswith("?")
+
+    def _was_asked(self) -> bool:
+        """Then "haan" is an answer."""
+        if self.looking:
+            return False
+        if self.current:
+            return self._just_asked(self.current.line)
+        last = self.messages[-1] if self.messages else {}
+        return self.greeted and last.get("role") == "assistant" and last["content"].rstrip(" \"'”").endswith("?")
 
     async def _learn_language(self, text: str) -> None:
         self.language = await self.languages.find(text, self.language if self.knows_language else None)

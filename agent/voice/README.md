@@ -26,6 +26,9 @@ in the room:  your voice -> ears.py (are you done?) + stt.py -> conversation.py 
 - **Everything is saved** in the chat of the side panel, as it was heard. Cut an agent off, and only what you heard is saved.
 - **With its trace.** Under an answer you see the check for work, what the talking model decided, the whiteboard it read, the time
   and the tokens (`traces.py`). There is no thinking to show.
+- **Only words count.** A cough, a noise, or a "hmm" and "haan" that nobody asked for gets no answer and keeps no call open. After a question
+  of the agent, "haan" is your answer.
+- **Silence:** after 6 s with no work going on, the agent speaks up once: who it is and what it can do, or later in the call "Anything else?".
 - **The call ends** when you say bye, after 25 s of silence with no work going on, or after 15 minutes. Work goes on.
 
 ## Run it
