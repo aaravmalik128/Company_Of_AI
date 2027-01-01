@@ -112,6 +112,12 @@
       "type": ["object", "null"],
       "required": ["agent", "endedAt"],
       "properties": { "agent": { "type": "string", "description": "By slug" }, "endedAt": { "type": "number" } }
+    },
+    "Filed": {
+      "description": "GET /api/activity/live also sends one `filed` event after every change, before `finished`: the newest file that an agent's work put into the Vault, or null. When a newer one comes, its agent carries it to the Vault in the office.",
+      "type": ["object", "null"],
+      "required": ["agent", "name", "savedAt"],
+      "properties": { "agent": { "type": "string", "description": "By slug" }, "name": { "type": "string" }, "savedAt": { "type": "number" } }
     }
   }
 }

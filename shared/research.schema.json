@@ -9,13 +9,14 @@
     "Scope": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["goal", "decision", "assumptions", "kinds", "single"],
+      "required": ["goal", "decision", "assumptions", "kinds", "single", "quick"],
       "properties": {
         "goal": { "type": "string", "description": "What the founder will know at the end" },
         "decision": { "type": "string", "description": "What they decide with it. Empty: they did not say" },
         "assumptions": { "type": "array", "items": { "type": "string" }, "description": "What was not said and is taken as true" },
         "kinds": { "type": "array", "items": { "$ref": "#/$defs/Kind" }, "minItems": 1 },
-        "single": { "type": "boolean", "description": "It is one question, so nothing has to be split" }
+        "single": { "type": "boolean", "description": "It is one question, so nothing has to be split" },
+        "quick": { "type": "boolean", "description": "Only a quick everyday question: the answer comes without its sources, which stay in the trace" }
       }
     },
     "Question": {
@@ -51,7 +52,8 @@
       "properties": {
         "url": { "type": "string" },
         "title": { "type": "string" },
-        "questions": { "type": "array", "items": { "type": "string" }, "description": "Ids of the questions it is opened for" }
+        "questions": { "type": "array", "items": { "type": "string" }, "description": "Ids of the questions it is opened for" },
+        "about": { "type": "array", "items": { "type": "string" }, "description": "The names the research is about. See Verdicts.chosen" }
       }
     },
     "Fact": {
@@ -141,6 +143,11 @@
             "$ref": "#/$defs/Question"
           },
           "description": "Questions that came up on the way"
+        },
+        "chosen": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Some of many were asked for, such as five companies: the names this research is about from here on. Empty: nothing had to be chosen"
         }
       }
     },
@@ -325,12 +332,20 @@
       "type": "object",
       "description": "Input of start_research: the Researcher starts a run in the background and stays free to talk",
       "additionalProperties": false,
-      "required": ["title", "task", "instead_of"],
+      "required": ["title", "task", "instead_of", "save_as"],
       "properties": {
         "title": { "type": "string" },
         "task": { "type": "string", "description": "Complete without the chat" },
-        "instead_of": { "type": "array", "items": { "type": "string", "format": "uuid" }, "description": "Researches of this chat that are stopped, because this one does their work too" }
+        "instead_of": { "type": "array", "items": { "type": "string", "format": "uuid" }, "description": "Researches of this chat that are stopped, because this one does their work too" },
+        "save_as": { "enum": ["pdf", "docx", "md", "txt", null], "description": "The founder wants the result as a file in the Vault. null: no file" }
       }
+    },
+    "SaveFile": {
+      "type": "object",
+      "description": "Input of save_file: the newest research of this chat becomes a file in the Vault, now or when it is done. No model writes it: db/0027_research_files.sql",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": { "kind": { "enum": ["pdf", "docx", "md", "txt"] } }
     }
   }
 }
