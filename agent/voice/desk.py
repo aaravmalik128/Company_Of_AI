@@ -10,9 +10,11 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import psycopg
 
@@ -35,9 +37,10 @@ CARD_STATES = {
     "checking": "being checked",
     "delivering": "being handed in",
     "done": "done",
-    "needs_approval": "waits for the user's yes",
+    "needs_approval": "WAITS FOR THE USER'S OK",
 }
 SHOWN = 5
+LATELY_DAYS = 31
 LOOK_AGAIN_S = 5  # Postgres wakes us at once; this is for when that message got lost
 TOGETHER_S = 0.1  # changes this close to each other are read in one go
 SORRY = "What the user just asked could not be saved, so nobody works on it. They should say it again."
@@ -73,7 +76,9 @@ class Job:
         return " | ".join(parts)
 
 
-def card_line(card: dict[str, Any]) -> str:
+def card_line(card: dict[str, Any], zone: ZoneInfo) -> str:
+    if card["status"] == "done":
+        return f'- "{card["title"]}": finished {card["status_at"].astimezone(zone):%A %d %B, %H:%M}{f" by {card['owner']}" if card["owner"] else ""}'
     parts = [CARD_STATES.get(card["status"], card["status"])]
     if card["why"]:
         parts.append(f"reason: {card['why'][:300]}")
@@ -81,7 +86,7 @@ def card_line(card: dict[str, Any]) -> str:
         parts.append(f"{card['checked']} of {card['points']} points finished")
     parts.append(f"done by {card['owner']}" if card["owner"] else f"fits {card['role']}, nobody has it yet")
     if card["deadline"]:
-        parts.append(f"{'LATE, was due' if card['late'] else 'due'} {card['deadline'].astimezone():%A %d %B, %H:%M}")
+        parts.append(f"{'LATE, was due' if card['late'] else 'due'} {card['deadline'].astimezone(zone):%A %d %B, %H:%M}")
     return f'- "{card["title"]}": {"; ".join(parts)}'
 
 
@@ -92,6 +97,7 @@ class Desk:
         self.jobs: list[Job] = []
         self.told: set[str] = set()
         self.problems: list[str] = []
+        self.zone = ZoneInfo("UTC")  # the conversation puts the founder's here
 
     async def run(self) -> None:
         while True:
@@ -122,18 +128,27 @@ class Desk:
             log.error("work was not saved: %s", error)
             self.problems.append(SORRY)
 
-    async def whiteboard(self) -> str:
-        """Every task of the company, as it is on the board right now."""
+    async def whiteboard(self, since: str = "", until: str = "") -> str:
+        """Every open task of the company as it is right now, how many were done when, and which. With days: the done ones of those."""
+        today = datetime.now(self.zone).date()
         try:
-            cards = await self.chat.cards()
+            first, last = date.fromisoformat(since), date.fromisoformat(until or today.isoformat())
+        except ValueError:  # no days were asked for
+            first, last, since = today - timedelta(days=LATELY_DAYS), today, ""
+        try:
+            cards, counts = await self.chat.cards(), await self.chat.counts(self.zone)
+            start, end = (datetime.combine(day, clock(), self.zone) for day in (first, last + timedelta(days=1)))
+            many, done = await self.chat.done(start, end)
         except psycopg.Error as error:
             log.error("the whiteboard was not read: %s", error)
             return "It could not be read just now."
-        if not cards:
-            return "It is empty: there are no tasks."
-        done, late = sum(card["status"] == "done" for card in cards), sum(card["late"] for card in cards)
         # counted here, because models count badly
-        return "\n".join([f"Tasks: {len(cards)}. Done: {done}. Not done: {len(cards) - done}. Late: {late}.", *map(card_line, cards)])
+        late, asks = sum(card["late"] for card in cards), sum(card["status"] == "needs_approval" for card in cards)
+        periods = "; ".join(f"{c['period']}: {c['done']} done, {c['added']} added" for c in counts)
+        lines = [f"Open now: {len(cards)}. Late: {late}. Waiting for the user's OK: {asks}.", *(card_line(card, self.zone) for card in cards)]
+        lines += [f"Counted: {periods}."]
+        lines += [f"Done from {first} to {last}: {many}.", *(card_line(card, self.zone) for card in done)]
+        return "\n".join(lines)
 
     async def stop(self) -> None:
         """Everything of this chat that is still going, also what waits for a yes."""
