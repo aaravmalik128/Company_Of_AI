@@ -9,6 +9,8 @@ export type App = {
   about: string;
   /** Set for apps without a login page: they give out a key, which the user types on Composio's page. */
   key?: "API_KEY" | "BEARER_TOKEN";
+  /** Set when one role alone uses it. The others never see it in their panel. */
+  only?: "Researcher";
 };
 
 export const APPS: App[] = [
@@ -40,6 +42,30 @@ export const APPS: App[] = [
     name: "PostHog",
     about: "Product analytics",
     key: "API_KEY",
+  },
+  {
+    slug: "google_search_console",
+    name: "Search Console",
+    about: "Google searches, for the Researcher",
+    only: "Researcher",
+  },
+  {
+    slug: "google_analytics",
+    name: "Google Analytics",
+    about: "Website visitors, for the Researcher",
+    only: "Researcher",
+  },
+  {
+    slug: "reddit",
+    name: "Reddit",
+    about: "What people say, for the Researcher",
+    only: "Researcher",
+  },
+  {
+    slug: "youtube",
+    name: "YouTube",
+    about: "Videos and comments, for the Researcher",
+    only: "Researcher",
   },
 ];
 
