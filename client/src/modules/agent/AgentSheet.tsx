@@ -323,6 +323,14 @@ function PlayVoice({ voice, name }: { voice: string; name: string | null }) {
         method: "POST",
         body: JSON.stringify({ voice, name }),
       });
+      if (res.status === 503) {
+        if (mine !== request.current) return;
+        stop();
+        toast.error(
+          "Add SARVAM_API_KEY to the .env file and start Aikya again.",
+        );
+        return;
+      }
       if (!res.ok) throw new Error(await res.text());
       const blob = await res.blob();
       if (mine !== request.current) return;

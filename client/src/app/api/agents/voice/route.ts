@@ -19,6 +19,10 @@ export async function POST(request: Request) {
   if (!name || !isVoice(voice))
     return new Response("invalid request", { status: 400 });
 
+  const apiKey = process.env.SARVAM_API_KEY?.trim();
+  if (!apiKey)
+    return new Response("voice previews are not configured", { status: 503 });
+
   const key = `${voice}/${name}`;
   let audio = heard.get(key);
   if (!audio) {
@@ -33,7 +37,7 @@ export async function POST(request: Request) {
     const res = await fetch("https://api.sarvam.ai/text-to-speech", {
       method: "POST",
       headers: {
-        "api-subscription-key": process.env.SARVAM_API_KEY ?? "",
+        "api-subscription-key": apiKey,
         "content-type": "application/json",
       },
       body: JSON.stringify({
