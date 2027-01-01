@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..shared.brain import Brain, Choice
+from ..shared.brain import Brain, Choice, choice
 from ..shared.run import Run
 from ..shared.tools import GOOD_FOR, Caller, usable
 
@@ -25,10 +25,6 @@ WAYS = {
     "card": "It needs several actions, or research, or finding something first and then changing or writing several other things, or keeping two apps in sync, or work on many people, emails or rows.",
     "unclear": "Nobody could start, because it does not say what should be done.",
 }
-
-
-def choice(name: str, ask: str, choices: dict[str, str]) -> dict[str, Any]:
-    return {"type": "choice", "name": name, "instructions": ask, "choices": [{"value": v, "description": d} for v, d in choices.items()]}
 
 
 QUESTIONS = [

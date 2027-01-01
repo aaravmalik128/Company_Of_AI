@@ -60,6 +60,11 @@ class Choice:
 
 
 class Brain:
+def choice(name: str, ask: str, choices: dict[str, str]) -> dict[str, Any]:
+    """A question for `judge`: one of these, with what each means."""
+    return {"type": "choice", "name": name, "instructions": ask, "choices": [{"value": v, "description": d} for v, d in choices.items()]}
+
+
     """One per process. `at` always says for which run and turn, so the cost is booked on the right work."""
 
     def __init__(self, policy: Policy, key: str, model: str = MODEL) -> None:
