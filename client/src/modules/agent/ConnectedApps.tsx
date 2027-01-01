@@ -1,11 +1,11 @@
 // The apps of the company in an agent's panel, three in a row. An app is connected once for everyone; a card opens
-// which of its tools this agent has.
+// which of its tools this agent has. The Researcher's own apps are always there, with Connect on the ones that are not yet.
 import { Pencil, Plug, Plus, RotateCw } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { APPS, type App, logoOf } from "@/modules/connections/apps";
 import { useConnections } from "@/modules/connections/store";
-import { startTools, toolsOf } from "@/modules/connections/tools";
+import { canUse, startTools, toolsOf } from "@/modules/connections/tools";
 import type { AgentLook } from "@/modules/office/agents";
 import { ToolsDialog, type ToolsOfAgent } from "./ToolsDialog";
 
@@ -17,9 +17,12 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
   const [data, setData] = useState<ToolsOfAgent | null>(null);
   const [failed, setFailed] = useState(false);
   const apps = APPS.filter(
-    ({ slug }) =>
-      toolsOf(slug).length > 0 && connections?.some((c) => c.slug === slug),
+    ({ slug, only }) =>
+      canUse(agent.job, slug) &&
+      connections &&
+      (only || connections.some((c) => c.slug === slug)),
   );
+  const ownApps = apps.some((app) => app.only);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -38,6 +41,7 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
 
   const isExpired = (slug: string) =>
     connections?.some((c) => c.slug === slug && c.state === "expired");
+  const isNew = (slug: string) => !connections?.some((c) => c.slug === slug);
 
   return (
     <section className="py-3">
@@ -51,18 +55,24 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
               <button
                 type="button"
                 aria-label={
-                  isExpired(app.slug)
-                    ? `Reconnect ${app.name}`
-                    : `Edit the ${app.name} tools of ${agent.name}`
+                  isNew(app.slug)
+                    ? `Connect ${app.name}`
+                    : isExpired(app.slug)
+                      ? `Reconnect ${app.name}`
+                      : `Edit the ${app.name} tools of ${agent.name}`
                 }
                 aria-haspopup={isExpired(app.slug) ? undefined : "dialog"}
                 disabled={
                   isExpired(app.slug)
                     ? Boolean(busy) || connecting.includes(app.slug)
-                    : !data
+                    : !data && !isNew(app.slug)
                 }
                 onClick={() =>
-                  isExpired(app.slug) ? connect(app) : setEditing(app)
+                  isNew(app.slug)
+                    ? setOpen(true)
+                    : isExpired(app.slug)
+                      ? connect(app)
+                      : setEditing(app)
                 }
                 className={`group flex h-full w-full cursor-pointer flex-col rounded-md border border-neutral-300 p-3 text-left transition-colors hover:border-neutral-900 disabled:cursor-default disabled:hover:border-neutral-300 ${ring}`}
               >
@@ -76,7 +86,9 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
                     className="size-7 object-contain"
                   />
                   <span className="grid size-7 place-items-center rounded-md border border-neutral-300 text-neutral-600 transition-colors group-hover:border-neutral-900 group-hover:bg-neutral-900 group-hover:text-white">
-                    {isExpired(app.slug) ? (
+                    {isNew(app.slug) ? (
+                      <Plug className="size-3.5" aria-hidden="true" />
+                    ) : isExpired(app.slug) ? (
                       <RotateCw className="size-3.5" aria-hidden="true" />
                     ) : (
                       <Pencil className="size-3.5" aria-hidden="true" />
@@ -86,7 +98,11 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
                 <span className="mt-2 text-[13px] font-medium text-neutral-900">
                   {app.name}
                 </span>
-                {isExpired(app.slug) ? (
+                {isNew(app.slug) ? (
+                  <span className="text-xs text-neutral-600">
+                    {connecting.includes(app.slug) ? "Connecting" : "Connect"}
+                  </span>
+                ) : isExpired(app.slug) ? (
                   <span className="text-xs text-amber-700">
                     {connecting.includes(app.slug)
                       ? "Connecting"
@@ -102,17 +118,19 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
               </button>
             </li>
           ))}
-          <li>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setOpen(true)}
-              className={`flex h-full min-h-28 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-neutral-300 p-3 text-center text-[13px] text-neutral-600 transition-colors hover:border-neutral-900 hover:text-neutral-900 ${ring}`}
-            >
-              <Plus className="size-5" aria-hidden="true" />
-              Connect more apps
-            </button>
-          </li>
+          {!ownApps && (
+            <li>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setOpen(true)}
+                className={`flex h-full min-h-28 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-neutral-300 p-3 text-center text-[13px] text-neutral-600 transition-colors hover:border-neutral-900 hover:text-neutral-900 ${ring}`}
+              >
+                <Plus className="size-5" aria-hidden="true" />
+                Connect more apps
+              </button>
+            </li>
+          )}
         </ul>
       ) : (
         <button

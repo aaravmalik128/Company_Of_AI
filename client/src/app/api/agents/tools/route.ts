@@ -2,18 +2,18 @@
 // Contract: Tools in shared/agent-settings.schema.json
 import { loadTools, saveTools } from "@/modules/agent/server";
 import { owner } from "@/modules/auth/session";
-import { toolsOf } from "@/modules/connections/tools";
+import { canUse, toolsOf } from "@/modules/connections/tools";
 import { AGENTS } from "@/modules/office/agents";
 import { DEFAULTS } from "@/modules/settings/options";
 import { loadSettings } from "@/modules/settings/server";
 
-const findAgent = (id: unknown) => AGENTS.find((a) => a.id === id)?.id;
+const findAgent = (id: unknown) => AGENTS.find((a) => a.id === id);
 
 export async function GET(request: Request) {
   const me = await owner();
   if (!me) return new Response("not logged in", { status: 401 });
 
-  const id = findAgent(new URL(request.url).searchParams.get("agent"));
+  const id = findAgent(new URL(request.url).searchParams.get("agent"))?.id;
   if (!id) return new Response("unknown agent", { status: 404 });
 
   const [tools, settings] = await Promise.all([
@@ -32,12 +32,12 @@ export async function PUT(request: Request) {
   if (!me) return new Response("not logged in", { status: 401 });
 
   const body = await request.json().catch(() => null);
-  const id = findAgent(body?.agent);
+  const agent = findAgent(body?.agent);
   const known = toolsOf(body?.app);
   const { tools } = body ?? {};
   if (
-    !id ||
-    !known.length ||
+    !agent ||
+    !canUse(agent.job, body.app) ||
     !Array.isArray(tools) ||
     !tools.every((tool) => known.includes(tool))
   )
@@ -46,7 +46,7 @@ export async function PUT(request: Request) {
   // In our own order and without doubles, so the same choice is always saved the same way
   await saveTools(
     me,
-    id,
+    agent.id,
     body.app,
     known.filter((tool) => tools.includes(tool)),
   );
