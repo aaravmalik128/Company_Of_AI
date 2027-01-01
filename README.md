@@ -187,4 +187,8 @@ Thank you to everyone who builds Aikya. Merge your first pull request and your f
 <a href="https://github.com/shi1720"><img src="https://github.com/shi1720.png?size=128" width="64" height="64" alt="shi1720" title="shi1720"></a>
 <a href="https://github.com/riya9900"><img src="https://github.com/riya9900.png?size=128" width="64" height="64" alt="riya9900" title="riya9900"></a>
 <a href="https://github.com/imanhaikal"><img src="https://github.com/imanhaikal.png?size=128" width="64" height="64" alt="imanhaikal" title="imanhaikal"></a>
+<a href="https://github.com/ssmurfgg04-gif"><img src="https://github.com/ssmurfgg04-gif.png?size=128" width="64" height="64" alt="ssmurfgg04-gif" title="ssmurfgg04-gif"></a>
+<a href="https://github.com/Vishalattri2110"><img src="https://github.com/Vishalattri2110.png?size=128" width="64" height="64" alt="Vishalattri2110" title="Vishalattri2110"></a>
+<a href="https://github.com/cigdemsehitoglu"><img src="https://github.com/cigdemsehitoglu.png?size=128" width="64" height="64" alt="cigdemsehitoglu" title="cigdemsehitoglu"></a>
+<a href="https://github.com/EricJunior1"><img src="https://github.com/EricJunior1.png?size=128" width="64" height="64" alt="EricJunior1" title="EricJunior1"></a>
 <!-- contributors:end -->
