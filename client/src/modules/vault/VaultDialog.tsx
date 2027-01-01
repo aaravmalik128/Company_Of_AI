@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Markdown as Report } from "@/modules/activity/Markdown";
 import { itemIn, pictureOf, slotOf } from "@/modules/office/decor";
 import { useLook } from "@/modules/office/look";
 import { COMPANY_INFO, MAX_CONTENT, type VaultFile } from "./files";
@@ -30,20 +31,6 @@ const button =
   "h-10 cursor-pointer rounded-xl px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2 disabled:cursor-default disabled:opacity-50";
 const dark = `${button} bg-neutral-900 text-white enabled:hover:bg-neutral-700`;
 const light = `${button} border border-neutral-300 bg-white text-neutral-900 enabled:hover:bg-neutral-100`;
-
-function downloadFile(file: VaultFile) {
-  const blob = new Blob([file.content], {
-    type: "text/markdown;charset=utf-8",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
 
 export function VaultDialog({
   start,
@@ -193,14 +180,14 @@ export function VaultDialog({
               </div>
               {draft === null ? (
                 <div className="ml-auto flex w-full justify-end gap-2 sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => downloadFile(file)}
-                    className={`${light} flex items-center gap-2`}
+                  <a
+                    href={`/api/vault/${file.name}`}
+                    download={file.name}
+                    className={`${light} flex items-center gap-2 hover:bg-neutral-100`}
                   >
                     <Download className="size-3.5" aria-hidden="true" />
                     Download
-                  </button>
+                  </a>
                   <button
                     type="button"
                     onClick={() => setDraft(file.content)}
@@ -258,7 +245,11 @@ export function VaultDialog({
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
               {draft === null ? (
                 <article className="rounded-2xl border border-neutral-300 bg-white p-6">
-                  <Markdown text={file.content} />
+                  {file.name === COMPANY_INFO ? (
+                    <Markdown text={file.content} />
+                  ) : (
+                    <Report text={file.content} />
+                  )}
                 </article>
               ) : (
                 <textarea

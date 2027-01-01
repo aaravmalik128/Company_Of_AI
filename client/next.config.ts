@@ -7,6 +7,8 @@ if (existsSync("../.env")) process.loadEnvFile("../.env");
 const nextConfig: NextConfig = {
   // Our pictures are small WebP files already. Making them again for every size only made people wait
   images: { unoptimized: true },
+  // It makes the PDF files of the Vault, and finds its own parts only when it is not packed
+  serverExternalPackages: ["pdfmake"],
   // The browser keeps them for a day, then shows the old one while it looks for a new one
   headers: async () => [
     {

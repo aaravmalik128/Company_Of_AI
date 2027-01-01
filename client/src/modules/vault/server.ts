@@ -21,6 +21,19 @@ export function listFiles({ tenantId, userId }: Owner): Promise<VaultFile[]> {
   });
 }
 
+export function readFile(
+  { tenantId, userId }: Owner,
+  name: string,
+): Promise<VaultFile | null> {
+  return asTenant(tenantId, async (db) => {
+    const { rows } = await db.query<Row>(
+      "SELECT name, content, updated_at FROM vault_files WHERE user_id = $1 AND name = $2",
+      [userId, name],
+    );
+    return rows[0] ? toFile(rows[0]) : null;
+  });
+}
+
 export function hasCompanyInfo({ tenantId, userId }: Owner): Promise<boolean> {
   return asTenant(tenantId, async (db) => {
     const { rowCount } = await db.query(
