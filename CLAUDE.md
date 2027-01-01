@@ -43,6 +43,10 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 
 Do not add new top-level folders or deep nesting without updating this table and SPECS.md. Prefer one more file over one more folder.
 
+## Do only what is asked
+- Do exactly what ROX asked, nothing extra. No added text, labels, features, files or behaviour that ROX did not ask for. If something extra seems useful, say it in one line and wait for a yes.
+- Text in the app says only what a thing does. Never who it is for or how we built it ("for the Researcher").
+
 ## Rules that must not be broken
 1. **Tenant isolation:** every table has `tenant_id` with RLS (only exception: the `auth` schema, which holds logins and can be opened only by the `auth_user` role); every NATS/Valkey key and subject includes the tenant; every message type carries `tenant_id`.
 2. **No secrets in sandboxes or prompts.** Only `server/policy` unwraps tokens and injects them on the way out.
