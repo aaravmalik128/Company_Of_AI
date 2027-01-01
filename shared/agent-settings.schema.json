@@ -21,7 +21,7 @@
       "required": ["agent", "app", "tools"],
       "properties": {
         "agent": { "enum": ["rox", "riya", "sara", "karan"] },
-        "app": { "enum": ["gmail", "notion", "googledocs"] },
+        "app": { "enum": ["gmail", "notion", "googledocs", "google_search_console", "google_analytics", "reddit", "youtube"] },
         "tools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "description": "A name from shared/tools.json, of this app" } }
       }
     }
