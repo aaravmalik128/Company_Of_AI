@@ -21,6 +21,8 @@ You give your company a goal and a deadline in the evening. The Manager splits i
 
 **Start with the Manager.** Type, or say "Hey" and its name. It reads your Gmail, Notion and Google Docs, searches the web, puts tasks on the whiteboard and asks before it sends anything. You see every step it took. The rest of the team is next.
 
+**Then give Karan, the Researcher, a real question.** He splits it into smaller ones, searches the web, papers, patents and laws, and keeps looking while something is missing. Every fact needs an exact quote from its page, and code checks that the quote is really there. You get a report with its sources, and what could not be proven says so. Ask for a PDF, Word, Markdown or text file, and he carries it to your Vault. Choose neutral mode for a fast answer, or deep mode for a big decision.
+
 ## Meet the team
 
 <div align="center">
@@ -57,6 +59,7 @@ Then start the web app in a second terminal: `cd client`, `pnpm install`, `pnpm 
 
 - Voice calls and voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. See [.env.example](.env.example).
 - The agents think with `OPENAI_API_KEY`, in the same file.
+- Karan's research needs `TAVILY_API_KEY` to search and `FIRECRAWL_API_KEY` to read pages, and `SERPAPI_API_KEY` for a full patent search.
 - Connecting apps (Gmail, Slack, Stripe and others) needs `COMPOSIO_API_KEY` in the same file. Get a project key at [platform.composio.dev](https://platform.composio.dev).
 - Port 3000 taken? Set `WEB_PORT`, for example `WEB_PORT=3010 docker compose up` (PowerShell: `$env:WEB_PORT=3010; docker compose up`).
 - This setup is for your own machine: the database passwords are public and the ports are bound to `localhost`. Do not expose it to the internet as it is; use the server setup below.
@@ -174,7 +177,7 @@ Three ideas shape the design:
 | [`db/`](db/) | Postgres migrations |
 | [`infra/`](infra/) | Docker, Blender scripts, E2B template, and the [Temporal worker](infra/workers/) that runs the agents |
 
-Want the details? Start with [what Docker starts](SETUP.md), [the rules agents work under](Controle_plane.md), [how a voice call works](Voice_pipeline.md), [how a request gets in](server/README.md), [how a run works](infra/workers/README.md), [how agents use memory](agent/memory/README.md) or [the database](db/README.md).
+Want the details? Start with [what Docker starts](SETUP.md), [the rules agents work under](Controle_plane.md), [how a voice call works](Voice_pipeline.md), [how a request gets in](server/README.md), [how a run works](infra/workers/README.md), [how the Researcher works](agent/agents/README.md#the-researcher), [how agents use memory](agent/memory/README.md) or [the database](db/README.md).
 
 ## Contributing
 
