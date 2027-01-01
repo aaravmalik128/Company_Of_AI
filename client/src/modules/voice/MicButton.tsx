@@ -23,6 +23,7 @@ export function MicButton() {
   return (
     <button
       type="button"
+      tabIndex={-1} // the toolbar has one Tab stop, the arrow keys reach this
       aria-pressed={open}
       aria-label={call ? "Your mic in the call" : "Listen for names"}
       title={what}

@@ -11,7 +11,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { MicButton } from "@/modules/voice/MicButton";
 import { AgentFaces, TeamList } from "./AgentFaces";
 import type { AgentLook, Hired } from "./agents";
@@ -63,8 +70,64 @@ export default function ViewControls({
   const [popup, setPopup] = useState<"team" | "backgrounds" | null>(null);
   // outside the popup: the popup closes while the file picker is open
   const picker = useRef<HTMLInputElement>(null);
-  const toggle = (which: "team" | "backgrounds") =>
+  const toolbar = useRef<HTMLDivElement>(null);
+  const tabStop = useRef<HTMLButtonElement | null>(null);
+  const popupTrigger = useRef<HTMLButtonElement | null>(null);
+
+  const toggle = (
+    which: "team" | "backgrounds",
+    trigger: HTMLButtonElement,
+  ) => {
+    popupTrigger.current = trigger;
     setPopup(popup === which ? null : which);
+  };
+
+  const setTabStop = (
+    bar: HTMLDivElement,
+    preferred: HTMLButtonElement | null,
+  ) => {
+    const buttons = Array.from(bar.querySelectorAll("button"));
+    const available = buttons.filter(canFocusTool);
+    const active =
+      available.find((button) => button === preferred) ?? available[0] ?? null;
+    tabStop.current = active;
+    for (const button of buttons) button.tabIndex = button === active ? 0 : -1;
+  };
+
+  // Reconcile the tab stop when a button is removed or becomes inert.
+  useLayoutEffect(() => {
+    if (toolbar.current) setTabStop(toolbar.current, tabStop.current);
+  });
+
+  const moveFocus = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll("button"),
+    ).filter(canFocusTool);
+    const index = buttons.indexOf(event.target);
+    if (index === -1) return;
+
+    let next: number;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = (index + buttons.length - 1) % buttons.length;
+        break;
+      case "ArrowRight":
+        next = (index + 1) % buttons.length;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = buttons.length - 1;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    buttons[next].focus();
+  };
 
   return (
     // centred; only the open bar in a smaller window moves left, so it does not cover the RoomCards
@@ -83,6 +146,7 @@ export default function ViewControls({
           if (e.key !== "Escape" || !popup) return;
           e.stopPropagation(); // Escape also leaves full view
           setPopup(null);
+          popupTrigger.current?.focus();
         }}
       >
         {popup === "team" && (
@@ -121,8 +185,14 @@ export default function ViewControls({
         />
 
         <div
+          ref={toolbar}
           role="toolbar"
           aria-label="Office view"
+          onFocus={(event) => {
+            if (event.target instanceof HTMLButtonElement)
+              setTabStop(event.currentTarget, event.target);
+          }}
+          onKeyDown={moveFocus}
           className="flex items-center rounded-2xl border border-neutral-300 bg-white/90 p-1 backdrop-blur"
         >
           {/* a grid column can slide from 0 to exactly as wide as its content */}
@@ -136,8 +206,9 @@ export default function ViewControls({
             <div className="flex min-w-0 items-center justify-end gap-0.5 overflow-hidden *:shrink-0">
               <button
                 type="button"
+                tabIndex={-1}
                 aria-expanded={popup === "team"}
-                onClick={() => toggle("team")}
+                onClick={(event) => toggle("team", event.currentTarget)}
                 className={`mr-1 h-10 cursor-pointer rounded-xl px-3 text-sm font-medium whitespace-nowrap text-neutral-900 outline-none transition-colors hover:bg-neutral-100 focus-visible:bg-neutral-200 ${
                   popup === "team" ? "bg-neutral-100" : ""
                 }`}
@@ -184,6 +255,7 @@ export default function ViewControls({
               <button
                 type="button"
                 title="Change plants, paintings and furniture"
+                tabIndex={-1}
                 aria-expanded={decor}
                 onClick={() => {
                   setPopup(null);
@@ -207,6 +279,7 @@ export default function ViewControls({
             <Tool
               icon={full ? Minimize : Maximize}
               label={full ? "Leave full view" : "Full view"}
+              tabIndex={0}
               onClick={() => onFull(!full)}
             />
             <Tool
@@ -219,7 +292,7 @@ export default function ViewControls({
               icon={ImageIcon}
               label="Change background"
               expanded={popup === "backgrounds"}
-              onClick={() => toggle("backgrounds")}
+              onClick={(event) => toggle("backgrounds", event.currentTarget)}
             />
             <Line />
             <Tool
@@ -239,6 +312,9 @@ export default function ViewControls({
     </div>
   );
 }
+
+const canFocusTool = (button: HTMLButtonElement) =>
+  !button.disabled && !button.closest("[inert], [hidden]");
 
 /** A small window above the bar. It can take the focus, so a click inside does not count as leaving. */
 const Popup = ({
@@ -272,6 +348,7 @@ function Tool({
   expanded,
   controls,
   turned,
+  tabIndex = -1,
   onClick,
 }: {
   icon: LucideIcon;
@@ -282,11 +359,13 @@ function Tool({
   controls?: string;
   /** the icon points the other way */
   turned?: boolean;
-  onClick: () => void;
+  tabIndex?: number;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
       type="button"
+      tabIndex={tabIndex}
       title={label}
       aria-label={label}
       aria-pressed={on}
