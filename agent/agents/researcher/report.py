@@ -7,13 +7,13 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterator
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from .case import TEXT, TEXTS, Proof, Question, Scope, Verdict, count, line_of, link, shape
 from .chart import LIMITS, WORDS, Chart, conclusion
 from .check import numbers
 
-NOT_PROVEN = "not proven"
+UNKNOWN, UNVERIFIED = "unknown", " (unverified)"
 LEFT_OPEN = {"weak": "only weak proof", "missing": "no proof found", "unknown": "not public"}
 
 
@@ -22,6 +22,13 @@ class Line(BaseModel):
 
     text: str
     facts: list[int] = []  # 1, 2, 3 in the order of Cases.proofs
+    unverified: bool = Field(default=False, exclude=True)  # set by the last check, never by the model
+
+    @field_validator("text")
+    @classmethod
+    def no_fact_numbers(cls, text: str) -> str:
+        """Some models write "[9, 19]" behind a sentence. Left in, it looks like numbers that no fact has."""
+        return re.sub(r"\s*\[\d+(?:\s*,\s*\d+)*\]", "", text)
 
 
 class Row(BaseModel):
@@ -74,7 +81,7 @@ def by_code(report: Report, proofs: list[Proof], known: str) -> list[Bad]:
     """What a model is not needed for: a line without a fact, and a number that none of its facts has. known: the founder's own words."""
     bad = []
     for n, line in lines_in(report):
-        if line.text.strip().lower() in ("", NOT_PROVEN):
+        if line.text.strip().lower() in ("", UNKNOWN):
             continue
         facts = [proofs[i - 1] for i in line.facts if 1 <= i <= len(proofs)]
         extra = numbers(line.text) - numbers(known)
@@ -87,12 +94,12 @@ def by_code(report: Report, proofs: list[Proof], known: str) -> list[Bad]:
     return bad
 
 
-def without(report: Report, bad: list[Bad]) -> Report:
-    """A bad sentence is left out, and a bad cell says that it is not proven."""
+def marked(report: Report, bad: list[Bad]) -> Report:
+    """Nothing is taken out. What the last check could not prove says so, and the founder decides."""
     report, numbers_ = report.model_copy(deep=True), {b.n for b in bad}
     for n, line in lines_in(report):
         if n in numbers_:
-            line.text, line.facts = "", []
+            line.unverified = True
     return report
 
 
@@ -104,12 +111,15 @@ def render(
     sources: dict[str, Proof] = {}
 
     def cited(line: Line) -> str:
+        text = plain(line.text) + (UNVERIFIED if line.unverified else "")
+        if scope.quick:  # its sources are in the trace
+            return text
         used = dict.fromkeys(proofs[i - 1].url for i in line.facts if 1 <= i <= len(proofs))
         for p in proofs:
             if p.url in used:
                 sources.setdefault(p.url, p)
         places = list(sources)
-        return plain(line.text) + "".join(f" [{places.index(url) + 1}]({link(url)})" for url in used)
+        return text + "".join(f" [{places.index(url) + 1}]({link(url)})" for url in used)
 
     said = [" ".join(cited(line) for line in report.short if line.text.strip()) or f"Here is what I found. {scope.goal}"]
     if chart:
@@ -118,8 +128,8 @@ def render(
         parts = [f"- {cited(line)}" for line in section.lines if line.text.strip()]
         if section.table.columns and section.table.rows:
             wide = len(section.table.columns)
-            rows = [[cited(c) if c.text.strip() else NOT_PROVEN for c in row.cells[:wide]] for row in section.table.rows]
-            table = [[plain(c) for c in section.table.columns], ["---"] * wide, *(row + [NOT_PROVEN] * (wide - len(row)) for row in rows)]
+            rows = [[cited(c) if c.text.strip() else UNKNOWN for c in row.cells[:wide]] for row in section.table.rows]
+            table = [[plain(c) for c in section.table.columns], ["---"] * wide, *(row + [UNKNOWN] * (wide - len(row)) for row in rows)]
             parts += [*([""] if parts else []), *(f"| {' | '.join(row)} |" for row in table)]
         if parts:
             said.append(f"### {plain(section.heading)}\n\n" + "\n".join(parts))
@@ -158,10 +168,10 @@ def plain(text: str) -> str:
     return " ".join(text.replace("|", "/").split())
 
 
-def tail_of(questions: int, rounds: int, pages: int, failed: int, removed: int) -> str:
+def tail_of(questions: int, rounds: int, pages: int, failed: int, unproven: int) -> str:
     said = f"I looked at {count(questions, 'question')} in {count(rounds, 'round')} and used {count(pages, 'page')}."
     if failed:
         said += f" {count(failed, 'search or page', 'searches or pages')} did not work."
-    if removed:
-        said += f" The last check took out {count(removed, 'sentence')} that the sources did not prove."
+    if unproven:
+        said += f" {count(unproven, 'statement')} could not be proven by the sources and {'is' if unproven == 1 else 'are'} marked as unverified."
     return said

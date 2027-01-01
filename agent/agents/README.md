@@ -67,14 +67,14 @@ that run:  scope -> split -> recall -> next -> route -> searches -> collect -> p
                              |                            each page: open, extract, check, save
                              +-> challenge (deep only, at most twice) -> next
                              +-> chart (patents only) -> write -> audit -> the report
-                                   ^-------+ sentences without proof, once
+                                   ^-------+ statements without proof, once
 ```
 
 - Every thought, every search and every page is one step of the worker. After a crash `graph.step` rebuilds the state from the saved steps and goes on after the last one. A page is saved together with its facts (`db/0023_research_pages.sql`), so it is never read or paid again.
 - A fact is used only when `check.py` finds its quote on the page. The ones it threw out are kept with the reason.
 - Scope asks the Decision API what kind of research it is, while the model writes the goal. In neutral mode one small question is not split.
 - After every round Verify calls each question proven, weak, missing, contradicted or not public. Everything but proven and not public is looked for again with other words. The same verdict 2 times in a row (deep: 3) closes a question, and 30 rounds are a safety stop.
-- A sentence of the report names its facts. Code checks the numbers, and a model that sees only the sentence and the quotes checks the meaning. What is wrong is corrected once, and then taken out.
+- A sentence of the report names its facts. Code checks the numbers, and a model that sees only the sentence and the quotes checks the meaning. What is wrong is corrected once. What is still not proven stays and is marked as unverified, and what nobody found says unknown.
 - A name or a wish that is not clear is asked back first, and nothing is started (`ask` in `START_SHAPE`). A name from earlier in the chat never takes the place of a new one.
 - Two messages for one wish, such as a sentence with a pause in it, become one research: the Decision API says if the new message belongs to a research of the last 10 minutes that still runs. That one is stopped, and the new one gets both tasks (`app.start_research` in `db/0026_research_deep.sql`).
 - Recall looks in the earlier researches of the company before the first search. A page that is still fresh is used without opening it: 7 days for prices, 30 for other pages, 90 for patents and laws, always for papers (`fresh_days` in `case.py`). An older one is opened again, and the report says which numbers are gone.

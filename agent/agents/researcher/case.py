@@ -44,6 +44,7 @@ class Scope(BaseModel):
     assumptions: list[str] = []
     kinds: list[Kind] = Field(min_length=1)
     single: bool = False  # one question, so nothing has to be split
+    quick: bool = False  # only a quick question, so the answer comes without its sources
 
 
 class Question(BaseModel):

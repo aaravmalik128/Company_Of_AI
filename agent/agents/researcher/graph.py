@@ -65,7 +65,7 @@ from .case import (
     verify_shape,
 )
 from .chart import Chart, chart_shape, checked, parts_of, searched, sources
-from .report import AUDIT_SHAPE, REPORT_SHAPE, Audit, Bad, Report, by_code, lines_in, render, tail_of, without
+from .report import AUDIT_SHAPE, REPORT_SHAPE, Audit, Bad, Report, by_code, lines_in, marked, render, tail_of
 from .web import READ, SOURCES, Read, Search
 
 LIKELY = 0.5  # a kind of research that is there but missed costs more than one too many
@@ -77,7 +77,7 @@ ROUNDS = 30  # the same: the verifier decides when it is enough, this only stops
 STUCK = {"neutral": 2, "deep": 3}  # the same "not enough" so many times in a row: another look brings nothing new
 CHALLENGES = 2  # in deep mode. After the second one the report is written, whatever is still in doubt
 TRAIL = 6  # the closest patents whose class codes and citations are followed
-DRAFTS = 2  # the first, and one corrected after the audit. What is still wrong then is taken out
+DRAFTS = 2  # the first, and one corrected after the audit. What is still not proven then is marked
 LONGEST_QUERY = 400
 EXTRACT = 500  # characters of a result, enough to choose by
 
@@ -124,7 +124,7 @@ async def scope(state: State, runtime: Runtime[Work]) -> State:
     kinds = [kind for kind in prompts.KINDS if (found[kind] or 0.0) >= LIKELY] or ["general"]
     # "Is there a patent for it?" is never one question: the idea has to be cut into its parts first
     single = len(kinds) == 1 and kinds != ["patents"] and (found["single"] or 0.0) >= SURELY_SINGLE
-    made = Scope.model_validate(json.loads(reply.text) | {"kinds": kinds, "single": single})
+    made = Scope.model_validate(json.loads(reply.text) | {"kinds": kinds, "single": single, "quick": single and (found["quick"] or 0.0) >= LIKELY})
     return {"scope": made, "line": "Wrote down what has to be found out", "save": [ToolCall("Save the goal", SAVE_SCOPE, made.model_dump())]}
 
 
@@ -361,12 +361,12 @@ async def audit(state: State, runtime: Runtime[Work]) -> State:
     if bad and state["drafts"] < DRAFTS:
         return {"line": f"{count(len(bad), 'sentence')} not proven, so it is written again", "save": [ToolCall("Save what is wrong", SAVE_AUDIT, Audit(bad=bad).model_dump())]}
     last = {id: all[-1] for id, all in state["verdicts"].items()}
-    good = without(draft, bad)
+    good = marked(draft, bad)
     used = {proofs[i - 1].url for _, line in lines_in(good) for i in line.facts if 1 <= i <= len(proofs)}
     used |= {r.url for r in state["chart"].rows} if "chart" in state else set()
     tail = tail_of(len(state["questions"]), state["rounds"], len(used), len(failures(w.run.steps)), len(bad))
     answer = render(good, state["scope"], state["questions"], last, proofs, tail, state.get("chart"), await w.cases.gone(w.run), searched(state["tried"]))
-    line = f"Took out {count(len(bad), 'sentence')} without proof" if bad else "Every sentence has its proof"
+    line = f"Marked {count(len(bad), 'statement')} as unverified" if bad else "Every sentence has its proof"
     return {"line": line, "save": [], "answer": answer}
 
 

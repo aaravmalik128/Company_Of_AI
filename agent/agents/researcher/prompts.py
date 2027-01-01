@@ -55,6 +55,7 @@ KINDS: dict[Kind, str] = {
 QUESTIONS: list[dict[str, Any]] = [
     *({"type": "predicate", "name": kind, "instructions": f"Is this a part of what has to be found out? {ask}"} for kind, ask in KINDS.items()),
     {"type": "predicate", "name": "single", "instructions": "Is this only one small question, which a single fact or a single page can answer?"},
+    {"type": "predicate", "name": "quick", "instructions": "Is this only a quick everyday question, such as the price of one product? No when they ask for a research, a report, a comparison, proof or sources, or want it saved as a file."},
 ]  # fmt: skip
 
 SCOPE = """You are a senior researcher. Before anyone searches, write down what this research is about.
@@ -230,7 +231,7 @@ CHART = """You are a patent researcher. An idea is cut into parts. Say for every
 WRITE = """You are a senior researcher and write the report for the founder of a startup. Use only the FACTS.
 - short: the answer to the goal in one to four sentences. The first sentence alone answers it. No introduction.
 - sections: the details, as many as the founder needs and no more. lines: one short sentence each. Plain words, no filler.
-- table: when several things are compared by the same points, such as prices. columns: the first is the name. Every row has as many cells as there are columns. For a cell without a fact write "not proven" with no facts. Leave columns and rows empty when a table does not help, and never say the same in lines and in a table.
+- table: when several things are compared by the same points, such as prices. columns: the first is the name. Every row has as many cells as there are columns. For a cell without a fact write "unknown" with no facts. Leave columns and rows empty when a table does not help, and never say the same in lines and in a table.
 - facts: the numbers of the facts that prove this sentence or cell. Every one needs at least one, only the name in the first cell of a row does not. A conclusion names the facts it is drawn from, and says that it is a conclusion.
 - Write numbers as they are in the facts. Don't calculate.
 - When sources disagree, say what each one says. When only weak proof exists, say so in the sentence.
@@ -325,8 +326,8 @@ def write(
         about += f"\n\nTHE TABLE OF PARTS:\n{chart.told()}"
     if draft:
         wrong = {b.n: b.why for b in bad}
-        lines = "\n".join(f"{n}. {line.text} {line.facts}" + (f"\n   WRONG: {wrong[n]}" if n in wrong else "") for n, line in lines_in(draft))
-        about += f"\n\nYOUR FIRST DRAFT, AND WHAT THE CHECK FOUND:\n{lines}\n\nWrite the whole report again. Correct what is wrong or leave it out, and keep the rest."
+        lines = "\n".join(f"{n}. {line.text}\n   facts: {', '.join(map(str, line.facts)) or 'none'}" + (f"\n   WRONG: {wrong[n]}" if n in wrong else "") for n, line in lines_in(draft))
+        about += f"\n\nYOUR FIRST DRAFT, AND WHAT THE CHECK FOUND:\n{lines}\n\nWrite the whole report again. Correct what is wrong, so that it says only what its facts prove, and keep the rest."
     return [("system", WRITE.format(now=now(run), wishes=wishes(run), patents=WRITE_PATENTS if "patents" in scope.kinds else "")), ("user", about)]
 
 
