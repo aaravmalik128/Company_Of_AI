@@ -25,11 +25,11 @@ Everything behind the web app with one command, from the repo root: Postgres, mi
 this worker. `OPENAI_API_KEY` and the app keys come from `.env`.
 
 ```
-docker compose up -d --build worker voice
-docker compose logs -f worker
+docker compose watch policy worker voice
 ```
 
-Then `cd client; pnpm dev`. Changed something in `agent/`, `infra/workers/` or `server/`? The same command again.
+Then `cd client; pnpm dev` in a second terminal. Save something in `agent/`, `infra/workers/` or `server/policy/`, and the service it
+belongs to restarts (`develop` in `compose.yaml`). In the background, without that: `docker compose up -d --build policy worker voice`.
 
 Without Docker for the worker: `docker compose stop worker`, then `cd infra/workers; uv run worker.py`.
 Kill it in the middle and start it again: each run goes on from its last finished step.

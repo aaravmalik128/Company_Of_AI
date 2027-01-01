@@ -28,7 +28,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `server/` | Rust | One Cargo workspace: `gateway`, `policy`, `sandbox` (thin tenant-aware controller over E2B: lease, pause, resume, kill, reap) |
 | `agent/agents/` | Python | One folder per agent (`manager/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = experiments, not in git. Start with its `README.md` |
 | `agent/memory/` | Python | Shared memory code every agent imports: store, search, formation, dreaming, validator, skills (design: `docs/MEMORY.md`) |
-| `agent/voice/` | Python | The voice server: a call with an agent (LiveKit, Silero VAD, Sarvam STT, fast talking model and TTS). Real work becomes a normal run. The browser listens for the names (`client/src/modules/voice/`). Start with its `README.md` |
+| `agent/voice/` | Python | The voice server: a call with an agent (LiveKit, Silero VAD, Sarvam STT and TTS; the agent's own model talks). Real work becomes a normal run. The browser listens for the names (`client/src/modules/voice/`). Start with its `README.md` |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
 | `db/` | SQL | Numbered migrations + RLS |
 | `infra/` | Terraform, Docker, Blender Python | Local compose, AWS, k6 load tests; `infra/blender/` builds and bakes the 3D office into `client/public/models/office.glb` |
@@ -89,7 +89,7 @@ Benchmark and test results go at the bottom of the test file that produced them 
 
 ## Commands
 Fill this in as each part is scaffolded.
-- Everything but the web app (database, migrations, Temporal, policy server, worker with the agents, voice server): `docker compose up -d --build worker voice`, then `cd client; pnpm dev`. Look: `docker compose logs -f worker`.
+- Everything but the web app (database, migrations, Temporal, policy server, worker with the agents, voice server), restarting a service when its code is saved: `docker compose watch policy worker voice`, then `cd client; pnpm dev` in a second terminal. In the background without the restarts: `docker compose up -d --build policy worker voice`. A new migration: `docker compose up migrate`. Look: `docker compose logs -f worker`.
 - Whole app (all that and the web app): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
 - Login: one owner per installation, no sign-up (`client/src/modules/auth/owner.ts`). On localhost the password is optional; on any other address it needs https and the one-time link from the logs. On a server: `compose.server.yaml`, see README.

@@ -44,6 +44,14 @@ Open <http://localhost:3000/auth> and enter your name. You are the owner of this
 
 That one command starts six services: the web app, the worker that runs the agents, the policy server, the voice server, Temporal and Postgres. **[SETUP.md](SETUP.md) explains each one**, which key switches on what, and what to do when something is wrong.
 
+**Changing the code?** Use this one instead. It starts five services (the worker, the policy server, the voice server, Temporal and Postgres), sets up the database, and restarts a service by itself when you save its code:
+
+```bash
+docker compose watch policy worker voice
+```
+
+Then start the web app in a second terminal: `cd client`, `pnpm install`, `pnpm dev`. The first time it needs a `.env`: [CONTRIBUTING.md](CONTRIBUTING.md#run-it-for-development) has the steps.
+
 <details>
 <summary>Optional keys, another port, and safety</summary>
 
